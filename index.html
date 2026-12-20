@@ -1,0 +1,558 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Simulateur de société</title>
+<meta name="claude:search" content="Prototype de simulation de société humaine : des habitants d'une petite ville vivent, travaillent, se mettent en couple, ont des enfants et meurent de façon autonome. On lance des timelines immuables à une vitesse fixe (par exemple 1 heure réelle = 10 jours), on suit un individu et on compare les timelines entre elles. Vue en carte de ville façon plan topographique, avec courbes statistiques.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fbfbf2,#0d1c24);--sea:light-dark(#bfe3ee,#123542);--ink:light-dark(#13242e,#e6eef0);--mute:light-dark(#4d5f68,#9fb3bb);--line:light-dark(#d9d8c8,#24414d);--brown:light-dark(#a8551b,#e08a4a);--mag:light-dark(#d6127e,#ff5cae);--panel:light-dark(#ffffff,#10252f)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Overpass,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-weight:800;line-height:1.05;margin:0}
+h1{font-size:clamp(30px,4.5vw,46px)}h2{font-size:26px;margin-bottom:12px}h3{font-size:18px}
+button,select,input{font:inherit;font-size:16px;color:inherit}
+button{min-height:44px;padding:0 16px;border-radius:8px;border:1px solid var(--ink);background:var(--panel);cursor:pointer;font-weight:600}
+button.go{background:var(--mag);border-color:var(--mag);color:#fff}
+button.link{border:0;background:none;min-height:0;padding:0;color:var(--mag);text-decoration:underline;font-weight:600}
+button:focus-visible,select:focus-visible,input:focus-visible,canvas:focus-visible{outline:3px solid var(--mag);outline-offset:2px}
+select,input{min-height:44px;padding:0 10px;border:1px solid var(--line);border-radius:8px;background:var(--panel);width:100%}
+.wrap{max-width:1240px;margin:0 auto;padding:0 16px}
+header{background:var(--sea);padding:22px 0 0}
+header p{margin:6px 0 14px;color:var(--mute);max-width:70ch}
+.tabs{display:flex;gap:6px;overflow-x:auto;padding-bottom:0}
+.tabs button{border-radius:8px 8px 0 0;border-bottom:0;background:transparent;border-color:transparent;white-space:nowrap;flex:none}
+.tabs button[aria-selected=true]{background:var(--bg);border-color:var(--bg)}
+.stage{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:0;border-bottom:1px solid var(--line)}
+@media(max-width:900px){.stage{grid-template-columns:minmax(0,1fr)}}
+.map{position:relative;background:var(--bg)}
+canvas{display:block;width:100%;height:auto;cursor:crosshair}
+.clock{position:absolute;left:12px;top:10px;background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 12px;font-size:14px;line-height:1.35}
+.clock b{font-size:18px}
+.catch{color:var(--mag);font-weight:600}
+aside{background:var(--panel);border-left:1px solid var(--line);padding:14px 16px;max-height:720px;overflow:auto}
+@media(max-width:900px){aside{border-left:0;border-top:1px solid var(--line);max-height:none}}
+.seg{display:flex;gap:6px;margin-bottom:12px}.seg button{flex:1}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+ul.log{list-style:none;padding:0;margin:0;font-size:14px}
+ul.log li{padding:6px 0;border-bottom:1px solid var(--line)}
+ul.log time{color:var(--mute);display:block;font-size:13px}
+.kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;font-size:14px;margin:10px 0}
+.kv dt{color:var(--mute)}.kv dd{margin:0}
+.bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden;margin-top:4px}.bar i{display:block;height:100%;background:var(--brown)}
+.dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;vertical-align:baseline}
+section{padding:28px 0;border-bottom:1px solid var(--line)}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:20px}
+.tile .v{font-size:34px;font-weight:800;line-height:1.1}.tile .l{color:var(--mute);font-size:14px}.tile .c{font-size:13px;color:var(--mute)}
+.charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:22px;margin-top:22px}
+.chart h3{font-size:15px;margin-bottom:4px}
+svg{display:block;width:100%;overflow:visible}
+svg text{font:12px Overpass,sans-serif;fill:var(--mute)}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;align-items:end}
+label{display:block;font-size:14px;color:var(--mute)}
+.confirm{margin-top:14px;padding:14px;border:2px solid var(--mag);border-radius:8px;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.confirm p{margin:0;flex:1 1 300px}
+table{width:100%;border-collapse:collapse;font-size:15px;margin-top:10px}
+th,td{text-align:left;padding:8px 6px;border-bottom:1px solid var(--line);vertical-align:middle}
+th{color:var(--mute);font-weight:600;font-size:14px}
+td .row{display:flex;gap:6px;flex-wrap:wrap}
+.note{color:var(--mute);font-size:14px}
+.model{columns:2 320px;column-gap:32px}.model p{margin:0 0 10px;break-inside:avoid}
+.search{position:relative;margin-bottom:10px}
+.hits button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;min-height:40px;background:none;font-weight:400}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal}.stack td:empty{display:none}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<header>
+  <div class="wrap">
+    <h1>Simulateur de société</h1>
+    <p>Prototype technique. Les habitants vivent seuls : études, travail, couple, enfants, maladie, mort. Chaque timeline avance à une vitesse fixée au démarrage et ne peut plus être modifiée.</p>
+    <div class="tabs" id="tabs" role="tablist"></div>
+  </div>
+</header>
+
+<div class="stage">
+  <div class="map">
+    <canvas id="cv" tabindex="0" aria-label="Plan de la ville avec ses habitants. Cliquez sur un point pour ouvrir sa fiche."></canvas>
+    <div class="clock" id="clock">Chargement…</div>
+  </div>
+  <aside>
+    <div class="search">
+      <label for="q">Chercher un habitant</label>
+      <input id="q" type="search" autocomplete="off" placeholder="Prénom ou nom">
+      <div class="hits" id="hits"></div>
+    </div>
+    <div class="seg">
+      <button id="vFiche" aria-pressed="true">Fiche</button>
+      <button id="vChron" aria-pressed="false">Chronique de la ville</button>
+    </div>
+    <div id="side"></div>
+  </aside>
+</div>
+
+<section>
+  <div class="wrap">
+    <h2 id="statTitle">État de la ville</h2>
+    <div class="tiles" id="tiles"></div>
+    <div class="charts" id="charts"></div>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>Comparer les timelines</h2>
+    <p class="note">Axe horizontal en années simulées. Deux timelines de même graine et même population, lancées à des vitesses différentes, permettent de tester si la vitesse réelle change l'évolution.</p>
+    <div style="max-width:320px"><label for="metric">Indicateur</label><select id="metric">
+      <option value="pop">Population</option><option value="chomage">Taux de chômage</option><option value="gini">Inégalités de patrimoine (Gini)</option><option value="bonheur">Bien-être moyen</option><option value="age">Âge moyen</option><option value="aisee">Part de la classe aisée</option>
+    </select></div>
+    <svg id="cmp" height="300" role="img" aria-label="Comparaison des timelines"></svg>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>Démarrer une timeline</h2>
+    <form class="form" id="form">
+      <div><label for="fName">Nom</label><input id="fName" maxlength="40" value="Ville A"></div>
+      <div><label for="fSeed">Graine (même graine = même ville de départ)</label><input id="fSeed" type="number" min="1" max="999999999"></div>
+      <div><label for="fPop">Habitants au départ (20 à 600)</label><input id="fPop" type="number" min="20" max="600" value="150"></div>
+      <div><label for="fSpeed">Vitesse</label><select id="fSpeed">
+        <option value="0.0416667">Temps réel (1 jour = 1 jour)</option>
+        <option value="1">1 heure réelle = 1 jour</option>
+        <option value="10" selected>1 heure réelle = 10 jours</option>
+        <option value="30">1 heure réelle = 1 mois</option>
+        <option value="365">1 heure réelle = 1 an</option>
+        <option value="21900">1 minute réelle = 1 an</option>
+        <option value="custom">Autre…</option>
+      </select></div>
+      <div id="customBox" hidden><label for="fCustom">Jours simulés par heure réelle</label><input id="fCustom" type="number" min="0.01" max="100000" step="any" value="100"></div>
+      <div><button type="submit" class="go">Démarrer…</button></div>
+    </form>
+    <div id="confirm"></div>
+    <h3 style="margin-top:26px">Timelines en cours</h3>
+    <table class="stack"><thead><tr><th>Nom</th><th>Vitesse</th><th>Démarrée le</th><th>Graine · habitants</th><th>Temps simulé</th><th></th></tr></thead><tbody id="tlist"></tbody></table>
+    <p class="note" id="store"></p>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <h2>Ce que le modèle fait aujourd'hui</h2>
+    <div class="model">
+      <p><b>Pas de temps.</b> Un jour simulé. Les décisions (santé, emploi, couple, naissance, budget) sont tirées chaque mois, le reclassement social chaque année. Le hasard vient d'un générateur à graine : la même graine et le même nombre de jours donnent toujours le même monde.</p>
+      <p><b>Timeline immuable.</b> Elle est définie par sa graine, sa population, sa vitesse et son heure de départ. Le jour simulé courant se déduit de l'heure réelle : rien ne peut la mettre en pause ni la modifier. Si la page est fermée, la ville est recalculée au retour jusqu'au jour courant.</p>
+      <p><b>Mortalité.</b> Loi de Gompertz (risque qui double environ tous les 8 ans), plus élevée pour les hommes, la classe populaire et les personnes en mauvaise santé.</p>
+      <p><b>Reproduction sociale.</b> La probabilité d'études supérieures dépend de la classe d'origine (28 %, 50 %, 80 %) et de l'ambition. Le diplôme fixe le salaire et le risque de chômage.</p>
+      <p><b>Couple.</b> Rencontres avec homogamie d'âge et de classe, mariage, séparation plus probable en cas de difficultés financières ou de mal-être, veuvage et héritage.</p>
+      <p><b>Économie.</b> Cycle de 8 ans et récessions aléatoires qui changent les chances d'embauche et de licenciement. Le patrimoine rapporte : les écarts se creusent avec le temps.</p>
+      <p><b>Bien-être.</b> Combinaison de santé, activité, vie de couple et rang économique relatif.</p>
+      <p><b>Limites.</b> Tous les coefficients sont des ordres de grandeur choisis à la main, pas encore calibrés sur des études (INSEE, enquêtes sociologiques). C'est la prochaine étape.</p>
+    </div>
+  </div>
+</section>
+
+<script src="engine.js"></script>
+<script>
+{
+const E = window.Societe;
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const HOUR = 3600000;
+const PAL = ['#d6127e', '#1d7f96', '#a8551b', '#5b6bd1', '#2f9e5b', '#c49a00'];
+const MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août', 'sept.', 'oct.', 'nov.', 'déc.'];
+const LSK = 'societe-poc-timelines-v1';
+
+const sims = new Map();           // id -> { def, S }
+let cur = null, sel = null, view = 'fiche', db = null, confirmDel = null, pending = null;
+let dbIds = new Set();
+
+function dark() {
+  const t = document.documentElement.dataset.theme;
+  return t ? t === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+}
+const CLS_L = ['#a8551b', '#1d7f96', '#d6127e'], CLS_D = ['#e08a4a', '#4fc0d8', '#ff5cae'];
+const clsColor = c => (dark() ? CLS_D : CLS_L)[c];
+
+// ---------- Définitions de timeline ----------
+function clean(d) {
+  const n = x => Number.isFinite(+x) ? +x : null;
+  if (!d || typeof d.id !== 'string' || !/^[a-z0-9-]{4,40}$/.test(d.id)) return null;
+  const def = { id: d.id, name: String(d.name || 'Timeline').slice(0, 40), seed: n(d.seed) >>> 0, pop: Math.min(600, Math.max(20, n(d.pop) | 0)), ratio: n(d.ratio), startedAt: n(d.startedAt), demo: !!d.demo };
+  if (!def.ratio || def.ratio <= 0 || !def.startedAt) return null;
+  return def;
+}
+function addSim(d) {
+  const def = clean(d); if (!def || sims.has(def.id)) return;
+  sims.set(def.id, { def, S: E.create(def), color: PAL[[...sims.values()].filter(s => !s.def.demo).length % PAL.length] });
+}
+function realDefs() { return [...sims.values()].map(s => s.def).filter(d => !d.demo); }
+function lsLoad() { try { return JSON.parse(localStorage.getItem(LSK) || '[]'); } catch { return []; } }
+function lsSave() { try { localStorage.setItem(LSK, JSON.stringify(realDefs())); } catch {} }
+
+function targetDay(def, now) { return Math.max(0, Math.floor((now - def.startedAt) / HOUR * def.ratio)); }
+function exactDay(def, now) { return Math.max(0, (now - def.startedAt) / HOUR * def.ratio); }
+
+function speedLabel(r) {
+  if (Math.abs(r - 1 / 24) < 1e-4) return 'temps réel';
+  if (r >= 8760) return '1 min réelle = ' + fmtDur(r / 60);
+  return '1 h réelle = ' + fmtDur(r);
+}
+function fmtDur(days) {
+  if (days < 1) return Math.round(days * 24) + ' h';
+  if (days < 60) return (Math.round(days * 10) / 10).toLocaleString('fr-FR') + ' jour' + (days >= 2 ? 's' : '');
+  if (days < 365) return Math.round(days / 30) + ' mois';
+  const y = days / 365; return (y < 10 ? Math.round(y * 10) / 10 : Math.round(y)).toLocaleString('fr-FR') + ' an' + (y >= 2 ? 's' : '');
+}
+function gameDate(d, frac) {
+  const y = Math.floor(d / 365) + 1, doy = d % 365, m = Math.min(11, Math.floor(doy / 30.42)), dd = Math.floor(doy - m * 30.42) + 1;
+  let s = dd + ' ' + MOIS[m] + ' an ' + y;
+  if (frac != null) { const h = Math.floor(frac * 24), mi = Math.floor((frac * 24 - h) * 60); s += ', ' + String(h).padStart(2, '0') + 'h' + String(mi).padStart(2, '0'); }
+  return s;
+}
+
+// ---------- Démo (non enregistrée) ----------
+function ensureDemo() {
+  const has = realDefs().length;
+  const demo = sims.get('demo-ville');
+  if (has && demo) { sims.delete('demo-ville'); if (cur === 'demo-ville') { cur = realDefs()[0].id; sel = null; } }
+  if (!has && !demo) {
+    const start = Math.floor(Date.now() / HOUR) * HOUR - 3 * HOUR;
+    addSim({ id: 'demo-ville', name: 'Démo (non enregistrée)', seed: 2026, pop: 160, ratio: 365, startedAt: start, demo: true });
+  }
+  if (!cur || !sims.has(cur)) cur = [...sims.keys()][0];
+}
+
+// ---------- Boucle de simulation ----------
+let lastStats = -1, lastSide = 0, lastList = 0;
+function tick() {
+  const now = Date.now();
+  const t0 = performance.now();
+  const list = [...sims.values()];
+  // priorité à la timeline affichée
+  list.sort((a, b) => (b.def.id === cur) - (a.def.id === cur));
+  for (const s of list) {
+    const tgt = targetDay(s.def, now);
+    const budget = s.def.id === cur ? 12 : 4;
+    const t1 = performance.now();
+    while (s.S.day < tgt && performance.now() - t1 < budget && performance.now() - t0 < 24) {
+      for (let i = 0; i < 30 && s.S.day < tgt; i++) E.step(s.S);
+    }
+  }
+  const s = sims.get(cur);
+  if (s) {
+    draw(s, now);
+    const n = s.S.stats.length;
+    if (n !== lastStats) { lastStats = n; renderStats(s); }
+    if (now - lastSide > 1000) { lastSide = now; renderSide(); }
+  }
+  if (now - lastList > 1000) { lastList = now; renderList(now); renderCmp(); }
+  requestAnimationFrame(tick);
+}
+
+// ---------- Carte ----------
+const cv = $('cv'), ctx = cv.getContext('2d');
+let W = 0, H = 0, DPR = 1;
+const sizer = new ResizeObserver(() => {
+  DPR = window.devicePixelRatio || 1; W = cv.clientWidth; H = Math.round(Math.max(320, Math.min(720, W * 0.62)));
+  cv.style.height = H + 'px'; cv.width = W * DPR; cv.height = H * DPR;
+});
+sizer.observe(cv);
+const hash = id => (((id * 2654435761) >>> 0) / 4294967296);
+const placeBy = Object.fromEntries(E.LIEUX.map(l => [l.nom, l]));
+
+function posOf(S, p, frac) {
+  const age = E.ageOf(S, p), o = hash(p.id), o2 = hash(p.id + 7919);
+  let dest = null;
+  if (p.statut === 'enfant' && age >= 3) dest = placeBy['École'];
+  else if (p.statut === 'étudiant') dest = placeBy['Université'];
+  else if (p.statut === 'actif' && p.job) dest = placeBy[p.job];
+  else if (p.statut === 'retraité' && o < 0.5) dest = placeBy['Parc'];
+  const jx = (o - 0.5) * 0.06, jy = (o2 - 0.5) * 0.06;
+  const home = { x: p.home.x + jx * 0.3, y: p.home.y + jy * 0.3 };
+  if (!dest || frac == null) return home;
+  const d = { x: dest.x + jx, y: dest.y + jy };
+  const go = 0.30 + o * 0.06, back = 0.69 + o2 * 0.07, tr = 0.035;
+  let k = 0;
+  if (frac < go) k = 0; else if (frac < go + tr) k = (frac - go) / tr; else if (frac < back) k = 1; else if (frac < back + tr) k = 1 - (frac - back) / tr; else k = 0;
+  k = k * k * (3 - 2 * k);
+  return { x: home.x + (d.x - home.x) * k, y: home.y + (d.y - home.y) * k };
+}
+
+function draw(s, now) {
+  if (!W) return;
+  const S = s.S, dk = dark();
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.fillStyle = dk ? '#0d1c24' : '#fbfbf2'; ctx.fillRect(0, 0, W, H);
+  // quartiers
+  const qFill = dk ? ['#2a1d14', '#12303a', '#2d1626'] : ['#f3e4d4', '#e3f0f2', '#f6dfeb'];
+  E.QUARTIERS.forEach((q, i) => {
+    ctx.fillStyle = qFill[i]; ctx.fillRect(q.x0 * W, q.y0 * H, (q.x1 - q.x0) * W, (q.y1 - q.y0) * H);
+    ctx.fillStyle = dk ? '#9fb3bb' : '#4d5f68'; ctx.font = '800 13px Overpass, sans-serif';
+    ctx.fillText(q.nom + ' · ' + E.CLASSES[i], q.x0 * W + 6, (q.y1 * H) + 15);
+  });
+  // lieux
+  ctx.font = '600 11px Overpass, sans-serif';
+  for (const l of E.LIEUX) {
+    const x = l.x * W, y = l.y * H;
+    ctx.fillStyle = dk ? '#24414d' : '#ffffff'; ctx.strokeStyle = dk ? '#9fb3bb' : '#13242e'; ctx.lineWidth = 1.2;
+    ctx.fillRect(x - 13, y - 9, 26, 18); ctx.strokeRect(x - 13, y - 9, 26, 18);
+    ctx.fillStyle = dk ? '#e6eef0' : '#13242e'; ctx.fillText(l.nom, x - 13, y - 13);
+  }
+  const ex = exactDay(s.def, now), behind = S.day < Math.floor(ex);
+  const fast = s.def.ratio > 2000 || behind;
+  const frac = fast ? null : ex - Math.floor(ex);
+  // habitants
+  const pos = new Map();
+  const r0 = Math.max(2.2, W / 360);
+  for (const p of S.people) {
+    if (!p.alive) continue;
+    const q = posOf(S, p, frac); pos.set(p.id, q);
+    const a = E.ageOf(S, p);
+    ctx.beginPath(); ctx.arc(q.x * W, q.y * H, a < 18 ? r0 * 0.7 : r0, 0, 7);
+    ctx.fillStyle = clsColor(p.cls); ctx.globalAlpha = a > 70 ? 0.6 : 0.9; ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  if (sel != null) {
+    const p = S.byId.get(sel), q = pos.get(sel);
+    if (p && q) {
+      if (p.partner && pos.get(p.partner)) { const z = pos.get(p.partner); ctx.strokeStyle = dk ? '#ff5cae' : '#d6127e'; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(q.x * W, q.y * H); ctx.lineTo(z.x * W, z.y * H); ctx.stroke(); ctx.setLineDash([]); }
+      ctx.strokeStyle = dk ? '#ffffff' : '#13242e'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(q.x * W, q.y * H, r0 + 5, 0, 7); ctx.stroke();
+      ctx.font = '800 13px Overpass, sans-serif'; ctx.fillStyle = dk ? '#ffffff' : '#13242e'; const nm = E.nameOf(p), tw = ctx.measureText(nm).width, lx = q.x * W + r0 + 8 + tw > W - 4 ? q.x * W - r0 - 8 - tw : q.x * W + r0 + 8; ctx.fillText(nm, lx, q.y * H + 4);
+    }
+  }
+  // horloge
+  const pct = Math.floor(ex) ? Math.min(100, Math.floor(S.day / Math.floor(ex) * 100)) : 100;
+  $('clock').innerHTML = '<b>' + esc(gameDate(S.day, frac)) + '</b><br>' + esc(s.def.name) + ' · ' + esc(speedLabel(s.def.ratio)) +
+    (behind ? '<br><span class="catch">Recalcul de l\'histoire : ' + pct + ' %</span>' : '');
+}
+
+cv.addEventListener('click', e => {
+  const s = sims.get(cur); if (!s) return;
+  const rc = cv.getBoundingClientRect(), mx = e.clientX - rc.left, my = e.clientY - rc.top;
+  const ex = exactDay(s.def, Date.now()), frac = (s.def.ratio > 2000 || s.S.day < Math.floor(ex)) ? null : ex - Math.floor(ex);
+  let best = null, bd = 14 * 14;
+  for (const p of s.S.people) {
+    if (!p.alive) continue;
+    const q = posOf(s.S, p, frac), d = (q.x * W - mx) ** 2 + (q.y * H - my) ** 2;
+    if (d < bd) { bd = d; best = p; }
+  }
+  if (best) { select(best.id); }
+});
+
+function select(id) { sel = id; view = 'fiche'; renderSide(true); save(); }
+
+// ---------- Panneau latéral ----------
+function personLink(S, id) {
+  const p = S.byId.get(id); if (!p) return '';
+  return '<button class="link" data-p="' + p.id + '">' + esc(E.nameOf(p)) + '</button>' + (p.alive ? '' : ' †');
+}
+function renderSide(force) {
+  const s = sims.get(cur); if (!s) return;
+  const S = s.S;
+  $('vFiche').setAttribute('aria-pressed', view === 'fiche'); $('vChron').setAttribute('aria-pressed', view === 'chron');
+  let h = '';
+  if (view === 'chron') {
+    h = '<ul class="log">' + S.chron.slice(-80).reverse().map(c => '<li><time>' + esc(gameDate(c.d)) + '</time>' + (c.id ? '<button class="link" data-p="' + c.id + '">' + esc(c.t) + '</button>' : esc(c.t)) + '</li>').join('') + '</ul>';
+  } else {
+    const p = sel != null ? S.byId.get(sel) : null;
+    if (!p) h = '<p class="note">Cliquez sur un habitant de la carte, ou cherchez-le par son nom, pour suivre sa vie.</p><p class="note">Couleur des points : <span class="dot" style="background:' + clsColor(0) + '"></span>populaire <span class="dot" style="background:' + clsColor(1) + '"></span>moyenne <span class="dot" style="background:' + clsColor(2) + '"></span>aisée. Petits points : enfants.</p>';
+    else {
+      const age = Math.floor(E.ageOf(S, p));
+      const kids = p.children.map(id => personLink(S, id)).join(', ');
+      h = '<h3><span class="dot" style="background:' + clsColor(p.cls) + '"></span>' + esc(E.nameOf(p)) + (p.alive ? '' : ' †') + '</h3>' +
+        '<dl class="kv"><dt>Âge</dt><dd>' + age + ' ans · ' + (p.sex === 'F' ? 'femme' : 'homme') + (p.alive ? '' : ' · décès : ' + esc(p.cause)) + '</dd>' +
+        '<dt>Classe</dt><dd>' + E.CLASSES[p.cls] + (p.cls !== p.clsOrig ? ' (origine ' + E.CLASSES[p.clsOrig] + ')' : '') + '</dd>' +
+        '<dt>Diplôme</dt><dd>' + (p.statut === 'enfant' ? 'scolarisé·e' : E.EDU[p.edu]) + '</dd>' +
+        '<dt>Situation</dt><dd>' + esc(p.statut) + (p.statut === 'actif' ? (p.job ? ' · ' + esc(p.job) + ', ' + p.salaire.toLocaleString('fr-FR') + ' €/mois' : ' · au chômage') : '') + '</dd>' +
+        '<dt>Patrimoine</dt><dd>' + Math.round(p.wealth).toLocaleString('fr-FR') + ' €</dd>' +
+        '<dt>Couple</dt><dd>' + (p.partner ? (p.married ? 'marié·e à ' : 'en couple avec ') + personLink(S, p.partner) : 'seul·e') + '</dd>' +
+        (p.parents.length ? '<dt>Parents</dt><dd>' + p.parents.map(id => personLink(S, id)).join(', ') + '</dd>' : '') +
+        (kids ? '<dt>Enfants</dt><dd>' + kids + '</dd>' : '') +
+        '<dt>Santé</dt><dd><div class="bar"><i style="width:' + Math.round(p.health * 100) + '%"></i></div></dd>' +
+        '<dt>Bien-être</dt><dd><div class="bar"><i style="width:' + Math.round(p.happy * 100) + '%;background:var(--mag)"></i></div></dd></dl>' +
+        '<h3 style="margin:14px 0 4px">Biographie</h3><ul class="log">' + (p.log.length ? p.log.slice().reverse().map(e => '<li><time>' + esc(gameDate(e.d)) + '</time>' + esc(e.t) + '</li>').join('') : '<li>Rien de notable depuis le début de la timeline.</li>') + '</ul>';
+    }
+  }
+  const side = $('side');
+  if (side.dataset.h !== h) { side.innerHTML = h; side.dataset.h = h; }
+}
+$('side').addEventListener('click', e => { const b = e.target.closest('[data-p]'); if (b) select(+b.dataset.p); });
+$('vFiche').addEventListener('click', () => { view = 'fiche'; renderSide(); save(); });
+$('vChron').addEventListener('click', () => { view = 'chron'; renderSide(); save(); });
+$('q').addEventListener('input', () => {
+  const s = sims.get(cur), t = $('q').value.trim().toLowerCase();
+  if (!s || t.length < 2) { $('hits').innerHTML = ''; return; }
+  const hits = s.S.people.filter(p => p.alive && E.nameOf(p).toLowerCase().includes(t)).slice(0, 12);
+  $('hits').innerHTML = hits.length ? hits.map(p => '<button data-p="' + p.id + '">' + esc(E.nameOf(p)) + ' · ' + Math.floor(E.ageOf(s.S, p)) + ' ans</button>').join('') : '<p class="note">Personne de vivant à ce nom.</p>';
+});
+$('hits').addEventListener('click', e => { const b = e.target.closest('[data-p]'); if (b) { select(+b.dataset.p); $('hits').innerHTML = ''; $('q').value = ''; } });
+
+// ---------- Statistiques ----------
+const METRICS = {
+  pop: { l: 'Population', f: v => Math.round(v).toLocaleString('fr-FR') },
+  chomage: { l: 'Taux de chômage', f: v => (v * 100).toFixed(1).replace('.', ',') + ' %' },
+  gini: { l: 'Inégalités de patrimoine (Gini)', f: v => v.toFixed(2).replace('.', ',') },
+  bonheur: { l: 'Bien-être moyen', f: v => Math.round(v * 100) + ' / 100' },
+  age: { l: 'Âge moyen', f: v => v.toFixed(1).replace('.', ',') + ' ans' },
+  aisee: { l: 'Part de la classe aisée', f: v => Math.round(v * 100) + ' %' }
+};
+function renderStats(s) {
+  const st = s.S.stats, last = st[st.length - 1], prev = st[Math.max(0, st.length - 13)];
+  $('statTitle').textContent = 'État de la ville · ' + s.def.name;
+  const t = s.S.totals;
+  $('tiles').innerHTML = ['pop', 'chomage', 'gini', 'bonheur', 'age'].map(k => {
+    const d = last[k] - prev[k];
+    return '<div class="tile"><div class="v">' + METRICS[k].f(last[k]) + '</div><div class="l">' + METRICS[k].l + '</div><div class="c">' + (st.length > 12 ? (d >= 0 ? '+' : '−') + METRICS[k].f(Math.abs(d)) + ' sur un an' : 'moins d\'un an d\'histoire') + '</div></div>';
+  }).join('') + '<div class="tile"><div class="v">' + t.naissances + ' / ' + t.deces + '</div><div class="l">Naissances / décès</div><div class="c">' + t.mariages + ' mariages, ' + t.separations + ' séparations</div></div>';
+  $('charts').innerHTML = ['pop', 'chomage', 'gini', 'bonheur'].map(k => '<div class="chart"><h3>' + METRICS[k].l + '</h3><svg data-k="' + k + '" height="150"></svg></div>').join('');
+  for (const svg of $('charts').querySelectorAll('svg')) lineChart(svg, [{ c: dark() ? '#ff5cae' : '#d6127e', pts: st.map(x => [x.d / 365, x[svg.dataset.k]]) }], METRICS[svg.dataset.k].f);
+}
+
+function lineChart(svg, series, fmt, labels) {
+  const w = svg.clientWidth || 300, h = +svg.getAttribute('height'), padL = 56, padR = labels ? 110 : 8, padT = 8, padB = 22;
+  let xs = [], ys = [];
+  for (const s of series) for (const [x, y] of s.pts) { xs.push(x); ys.push(y); }
+  if (!xs.length) { svg.innerHTML = ''; return; }
+  let x0 = 0, x1 = Math.max(...xs, 0.1), y0 = Math.min(...ys), y1 = Math.max(...ys);
+  if (y1 - y0 < 1e-9) { y1 += 1e-3 + Math.abs(y1) * 0.1; y0 -= 1e-3 + Math.abs(y0) * 0.1; }
+  const pad = (y1 - y0) * 0.08; y0 -= pad; y1 += pad;
+  const X = x => padL + (x - x0) / (x1 - x0) * (w - padL - padR), Yf = y => padT + (1 - (y - y0) / (y1 - y0)) * (h - padT - padB);
+  let g = '';
+  for (let i = 0; i <= 3; i++) { const v = y0 + (y1 - y0) * i / 3, y = Yf(v); g += '<line x1="' + padL + '" x2="' + (w - padR) + '" y1="' + y + '" y2="' + y + '" stroke="currentColor" opacity=".12"/><text x="' + (padL - 6) + '" y="' + (y + 4) + '" text-anchor="end">' + esc(fmt(v)) + '</text>'; }
+  g += '<text x="' + padL + '" y="' + (h - 4) + '">an 0</text><text x="' + (w - padR) + '" y="' + (h - 4) + '" text-anchor="end">an ' + (Math.round(x1 * 10) / 10).toLocaleString('fr-FR') + '</text>';
+  const used = [];
+  for (const s of series) {
+    const step = Math.max(1, Math.ceil(s.pts.length / 400));
+    const pts = s.pts.filter((_, i) => i % step === 0 || i === s.pts.length - 1);
+    g += '<polyline fill="none" stroke="' + s.c + '" stroke-width="2" points="' + pts.map(([x, y]) => X(x).toFixed(1) + ',' + Yf(y).toFixed(1)).join(' ') + '"/>';
+    if (labels && pts.length) {
+      const [lx, ly] = pts[pts.length - 1]; let y = Yf(ly) + 4;
+      while (used.some(u => Math.abs(u - y) < 14)) y += 14;
+      used.push(y);
+      g += '<text x="' + (X(lx) + 6) + '" y="' + y + '" style="fill:' + s.c + ';font-weight:600">' + esc(s.name.length > 16 ? s.name.slice(0, 15) + '…' : s.name) + '</text>';
+    }
+  }
+  svg.innerHTML = g;
+}
+function renderCmp() {
+  const k = $('metric').value, svg = $('cmp');
+  const series = [...sims.values()].map(s => ({ c: s.def.demo ? '#888' : s.color, name: s.def.name, pts: s.S.stats.map(x => [x.d / 365, x[k]]) }));
+  lineChart(svg, series, METRICS[k].f, true);
+}
+$('metric').addEventListener('change', () => { renderCmp(); save(); });
+const chartRO = new ResizeObserver(() => { const s = sims.get(cur); if (s) renderStats(s); renderCmp(); });
+chartRO.observe($('cmp'));
+
+// ---------- Onglets et liste ----------
+function renderTabs() {
+  $('tabs').innerHTML = [...sims.values()].map(s => '<button role="tab" data-t="' + esc(s.def.id) + '" aria-selected="' + (s.def.id === cur) + '"><span class="dot" style="background:' + (s.def.demo ? '#888' : s.color) + '"></span>' + esc(s.def.name) + '</button>').join('');
+}
+$('tabs').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (b) { cur = b.dataset.t; sel = null; lastStats = -1; renderTabs(); renderSide(); save(); } });
+
+function renderList(now) {
+  const rows = [...sims.values()].map(s => {
+    const d = s.def, started = new Date(d.startedAt);
+    const actions = d.demo ? '<span class="note">exemple</span>' : confirmDel === d.id
+      ? '<div class="row"><button data-del-yes="' + esc(d.id) + '">Supprimer définitivement</button><button data-del-no="1">Garder</button></div>'
+      : '<div class="row"><button data-twin="' + esc(d.id) + '">Jumelle</button><button data-del="' + esc(d.id) + '">Supprimer</button></div>';
+    return '<tr><td><span class="dot" style="background:' + (d.demo ? '#888' : s.color) + '"></span>' + esc(d.name) + '</td><td>' + esc(speedLabel(d.ratio)) + '</td><td>' +
+      esc(started.toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' })) + '</td><td>' + d.seed + ' · ' + d.pop + '</td><td>' + esc(fmtDur(exactDay(d, now))) + '</td><td>' + actions + '</td></tr>';
+  }).join('');
+  if ($('tlist').dataset.h !== rows) { $('tlist').innerHTML = rows; $('tlist').dataset.h = rows; }
+}
+$('tlist').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.twin) {
+    const d = sims.get(b.dataset.twin).def;
+    $('fName').value = (d.name + ' (jumelle)').slice(0, 40); $('fSeed').value = d.seed; $('fPop').value = d.pop;
+    $('fSpeed').value = d.ratio >= 365 ? '10' : '365'; $('customBox').hidden = true;
+    $('form').scrollIntoView({ behavior: 'smooth', block: 'center' }); $('fSpeed').focus();
+  } else if (b.dataset.del) { confirmDel = b.dataset.del; lastList = 0; }
+  else if (b.dataset.delNo) { confirmDel = null; lastList = 0; }
+  else if (b.dataset.delYes) { removeTl(b.dataset.delYes); confirmDel = null; lastList = 0; }
+});
+
+function removeTl(id) {
+  sims.delete(id); lsSave();
+  if (db) db.doc('timelines/' + id).delete().catch(() => {});
+  ensureDemo(); if (!sims.has(cur)) cur = [...sims.keys()][0];
+  sel = null; lastStats = -1; renderTabs(); renderSide(); save();
+}
+
+// ---------- Création ----------
+$('fSeed').value = 1 + Math.floor(Math.random() * 99999);
+$('fSpeed').addEventListener('change', () => { $('customBox').hidden = $('fSpeed').value !== 'custom'; });
+$('form').addEventListener('submit', e => {
+  e.preventDefault();
+  const ratio = $('fSpeed').value === 'custom' ? +$('fCustom').value : +$('fSpeed').value;
+  const pop = Math.min(600, Math.max(20, +$('fPop').value | 0)), seed = (+$('fSeed').value >>> 0) || 1;
+  if (!(ratio > 0)) { $('confirm').innerHTML = '<div class="confirm"><p>Indiquez une vitesse positive.</p></div>'; return; }
+  pending = { name: $('fName').value.trim() || 'Timeline', seed, pop, ratio };
+  $('confirm').innerHTML = '<div class="confirm"><p><b>' + esc(pending.name) + '</b> · ' + esc(speedLabel(ratio)) + ' · graine ' + seed + ' · ' + pop + ' habitants.<br>Une fois démarrée, la timeline avance avec le temps réel et ne peut plus être modifiée ni mise en pause.</p><button class="go" id="goYes">Démarrer maintenant</button><button id="goNo">Annuler</button></div>';
+  $('goYes').focus();
+});
+$('confirm').addEventListener('click', e => {
+  if (e.target.id === 'goNo') { pending = null; $('confirm').innerHTML = ''; }
+  if (e.target.id === 'goYes' && pending) {
+    const def = { ...pending, id: 'tl-' + Date.now().toString(36) + '-' + Math.floor(Math.random() * 1e6).toString(36), startedAt: Date.now() };
+    pending = null; $('confirm').innerHTML = '';
+    addSim(def); lsSave();
+    if (db) db.doc('timelines/' + def.id).set(def).catch(() => {});
+    ensureDemo(); cur = def.id; sel = null; lastStats = -1; renderTabs(); renderSide(); save();
+    $('fSeed').value = 1 + Math.floor(Math.random() * 99999);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+});
+
+function storeNote() {
+  $('store').textContent = db ? 'Les timelines sont enregistrées avec cette page et reprennent là où elles en sont à chaque ouverture.' : 'Les timelines sont enregistrées dans ce navigateur. Elles reprennent là où elles en sont à chaque ouverture.';
+}
+
+// ---------- État de la vue (préservé lors d'une mise à jour de la page) ----------
+function save() {}
+function snap() { return { cur, sel, view, metric: $('metric').value }; }
+function start(d) {
+  for (const x of lsLoad()) addSim(x);
+  ensureDemo();
+  if (d && typeof d.cur === 'string' && sims.has(d.cur)) cur = d.cur;
+  if (d && Number.isFinite(d.sel)) sel = d.sel;
+  if (d && (d.view === 'chron' || d.view === 'fiche')) view = d.view;
+  if (d && METRICS[d.metric]) $('metric').value = d.metric;
+  renderTabs(); renderSide(); storeNote();
+  requestAnimationFrame(tick);
+  connectDb();
+}
+window.claude?.hot?.snapshot?.(snap);
+if (window.claude?.hot?.ready) window.claude.hot.ready(start); else start(window.claude?.hot?.data ?? {});
+
+async function connectDb() {
+  try { db = await window.claude?.use?.('db'); } catch { db = null; }
+  if (!db) return;
+  storeNote();
+  try {
+    db.collection('timelines').onSnapshot(snapq => {
+      let changed = false;
+      const seen = new Set();
+      for (const doc of snapq.docs) {
+        const d = doc.data(); seen.add(d && d.id);
+        if (d && !sims.has(d.id)) { addSim(d); changed = true; }
+      }
+      if (!snapq.metadata?.fromCache) {
+        for (const id of dbIds) if (!seen.has(id) && sims.has(id)) { sims.delete(id); changed = true; }
+        // timelines créées dans ce navigateur avant l'enregistrement en ligne
+        for (const d of realDefs()) if (!seen.has(d.id) && !dbIds.has(d.id)) db.doc('timelines/' + d.id).set(d).catch(() => {});
+        dbIds = new Set([...seen, ...realDefs().map(d => d.id)]);
+      }
+      if (changed) { lsSave(); ensureDemo(); renderTabs(); lastStats = -1; }
+    }, () => {});
+  } catch {}
+}
+}
+</script>
+</body>
+</html>
