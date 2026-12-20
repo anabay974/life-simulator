@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Simulateur de société</title>
-<meta name="claude:search" content="Prototype de simulation de société humaine : des habitants d'une petite ville vivent, travaillent, se mettent en couple, ont des enfants et meurent de façon autonome. On lance des timelines immuables à une vitesse fixe (par exemple 1 heure réelle = 10 jours), on suit un individu et on compare les timelines entre elles. Vue en carte de ville façon plan topographique, avec courbes statistiques.">
+<meta name="claude:search" content="Prototype de simulation de société humaine : des habitants d'une petite ville vivent, travaillent, se rencontrent, se mettent en couple, ont des enfants et meurent de façon autonome, avec une part de hasard, de réseau social et de valeurs culturelles. On lance des timelines immuables à une vitesse fixe (par exemple 1 heure réelle = 10 jours), on suit un individu et on compare les timelines entre elles. Vue en carte de ville façon plan topographique, avec courbes statistiques.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
@@ -71,7 +71,7 @@ td .row{display:flex;gap:6px;flex-wrap:wrap}
 <header>
   <div class="wrap">
     <h1>Simulateur de société</h1>
-    <p>Prototype technique. Les habitants vivent seuls : études, travail, couple, enfants, maladie, mort. Chaque timeline avance à une vitesse fixée au démarrage et ne peut plus être modifiée.</p>
+    <p>Prototype technique. Les habitants vivent seuls : études, travail, rencontres, couple, enfants, maladie, mort. Leurs choix mêlent chance, entourage, origine sociale, personnalité et valeurs culturelles. Chaque timeline a son propre destin, avance à une vitesse fixée au démarrage et ne peut plus être modifiée.</p>
     <div class="tabs" id="tabs" role="tablist"></div>
   </div>
 </header>
@@ -89,7 +89,8 @@ td .row{display:flex;gap:6px;flex-wrap:wrap}
     </div>
     <div class="seg">
       <button id="vFiche" aria-pressed="true">Fiche</button>
-      <button id="vChron" aria-pressed="false">Chronique de la ville</button>
+      <button id="vChron" aria-pressed="false">Chronique</button>
+      <button id="vHist" aria-pressed="false">Histoire</button>
     </div>
     <div id="side"></div>
   </aside>
@@ -106,9 +107,9 @@ td .row{display:flex;gap:6px;flex-wrap:wrap}
 <section>
   <div class="wrap">
     <h2>Comparer les timelines</h2>
-    <p class="note">Axe horizontal en années simulées. Deux timelines de même graine et même population, lancées à des vitesses différentes, permettent de tester si la vitesse réelle change l'évolution.</p>
+    <p class="note">Axe horizontal en années simulées. Le bouton « Même ville, autre destin » lance une timeline qui part exactement de la même population : les écarts qui apparaissent ensuite viennent uniquement du hasard. En lançant plusieurs jumelles à des vitesses différentes, on peut aussi voir si les écarts liés à la vitesse dépassent ceux du simple hasard.</p>
     <div style="max-width:320px"><label for="metric">Indicateur</label><select id="metric">
-      <option value="pop">Population</option><option value="chomage">Taux de chômage</option><option value="gini">Inégalités de patrimoine (Gini)</option><option value="bonheur">Bien-être moyen</option><option value="age">Âge moyen</option><option value="aisee">Part de la classe aisée</option>
+      <option value="pop">Population</option><option value="chomage">Taux de chômage</option><option value="gini">Inégalités de patrimoine (Gini)</option><option value="bonheur">Bien-être moyen</option><option value="age">Âge moyen</option><option value="aisee">Part de la classe aisée</option><option value="trad">Valeurs traditionnelles</option><option value="mobilite">Mobilité sociale</option><option value="liens">Connaissances par adulte</option>
     </select></div>
     <svg id="cmp" height="300" role="img" aria-label="Comparaison des timelines"></svg>
   </div>
@@ -119,7 +120,7 @@ td .row{display:flex;gap:6px;flex-wrap:wrap}
     <h2>Démarrer une timeline</h2>
     <form class="form" id="form">
       <div><label for="fName">Nom</label><input id="fName" maxlength="40" value="Ville A"></div>
-      <div><label for="fSeed">Graine (même graine = même ville de départ)</label><input id="fSeed" type="number" min="1" max="999999999"></div>
+      <div><label for="fSeed">Ville de départ (même numéro = mêmes habitants au départ)</label><input id="fSeed" type="number" min="1" max="999999999"></div>
       <div><label for="fPop">Habitants au départ (20 à 600)</label><input id="fPop" type="number" min="20" max="600" value="150"></div>
       <div><label for="fSpeed">Vitesse</label><select id="fSpeed">
         <option value="0.0416667">Temps réel (1 jour = 1 jour)</option>
@@ -135,7 +136,7 @@ td .row{display:flex;gap:6px;flex-wrap:wrap}
     </form>
     <div id="confirm"></div>
     <h3 style="margin-top:26px">Timelines en cours</h3>
-    <table class="stack"><thead><tr><th>Nom</th><th>Vitesse</th><th>Démarrée le</th><th>Graine · habitants</th><th>Temps simulé</th><th></th></tr></thead><tbody id="tlist"></tbody></table>
+    <table class="stack"><thead><tr><th>Nom</th><th>Vitesse</th><th>Démarrée le</th><th>Ville · habitants</th><th>Temps simulé</th><th></th></tr></thead><tbody id="tlist"></tbody></table>
     <p class="note" id="store"></p>
   </div>
 </section>
@@ -144,14 +145,15 @@ td .row{display:flex;gap:6px;flex-wrap:wrap}
   <div class="wrap">
     <h2>Ce que le modèle fait aujourd'hui</h2>
     <div class="model">
-      <p><b>Pas de temps.</b> Un jour simulé. Les décisions (santé, emploi, couple, naissance, budget) sont tirées chaque mois, le reclassement social chaque année. Le hasard vient d'un générateur à graine : la même graine et le même nombre de jours donnent toujours le même monde.</p>
-      <p><b>Timeline immuable.</b> Elle est définie par sa graine, sa population, sa vitesse et son heure de départ. Le jour simulé courant se déduit de l'heure réelle : rien ne peut la mettre en pause ni la modifier. Si la page est fermée, la ville est recalculée au retour jusqu'au jour courant.</p>
-      <p><b>Mortalité.</b> Loi de Gompertz (risque qui double environ tous les 8 ans), plus élevée pour les hommes, la classe populaire et les personnes en mauvaise santé.</p>
-      <p><b>Reproduction sociale.</b> La probabilité d'études supérieures dépend de la classe d'origine (28 %, 50 %, 80 %) et de l'ambition. Le diplôme fixe le salaire et le risque de chômage.</p>
-      <p><b>Couple.</b> Rencontres avec homogamie d'âge et de classe, mariage, séparation plus probable en cas de difficultés financières ou de mal-être, veuvage et héritage.</p>
-      <p><b>Économie.</b> Cycle de 8 ans et récessions aléatoires qui changent les chances d'embauche et de licenciement. Le patrimoine rapporte : les écarts se creusent avec le temps.</p>
-      <p><b>Bien-être.</b> Combinaison de santé, activité, vie de couple et rang économique relatif.</p>
-      <p><b>Limites.</b> Tous les coefficients sont des ordres de grandeur choisis à la main, pas encore calibrés sur des études (INSEE, enquêtes sociologiques). C'est la prochaine étape.</p>
+      <p><b>Hasard.</b> Chaque timeline tire au démarrage un destin secret. Le numéro de ville fixe seulement les habitants de départ ; ensuite rencontres, accidents, choix et événements historiques sont tirés au sort. Deux timelines de la même ville divergent. Le passé d'une timeline reste fixe : à la réouverture, la même histoire est rejouée jusqu'au jour courant.</p>
+      <p><b>Timeline immuable.</b> Elle est définie par sa ville, sa population, sa vitesse, son destin et son heure de départ. Le jour simulé se déduit de l'heure réelle : pas de pause, pas de modification.</p>
+      <p><b>Choix individuels.</b> Chaque décision (études, travail, couple, enfants, départ du foyer) est un tirage dont la probabilité dépend de l'origine sociale, de la personnalité (ouverture, conscienciosité, extraversion, anxiété, ambition), des valeurs, de l'entourage et du contexte.</p>
+      <p><b>Rencontres.</b> Les habitants se croisent au travail, à l'école, à l'université et dans leur quartier. Les liens se renforcent ou s'usent. Les couples se forment surtout dans l'entourage, parfois par hasard, avec homogamie d'âge, de classe et de valeurs. Le réseau aide à trouver un emploi (force des liens faibles) et pèse sur l'orientation scolaire.</p>
+      <p><b>Culture.</b> Chaque habitant a des valeurs plus ou moins traditionnelles, héritées de ses parents et de l'air du temps, puis influencées par ses proches. Elles changent la probabilité de se marier, de divorcer, le nombre d'enfants désiré, l'accès des femmes aux études et à l'emploi.</p>
+      <p><b>Histoire.</b> Chaque année peuvent survenir récessions, périodes de prospérité, épidémies, réformes éducatives, mouvements de libéralisation ou de retour aux traditions. Les normes collectives suivent lentement les valeurs des habitants.</p>
+      <p><b>Chance.</b> Promotions, héritages inattendus, gain au loto, accidents, cambriolages, mauvais placements.</p>
+      <p><b>Mortalité et économie.</b> Loi de Gompertz modulée par sexe, classe, santé, isolement et épidémies. Salaires selon le diplôme, chômage selon la conjoncture, patrimoine qui rapporte.</p>
+      <p><b>Limites.</b> Tous les coefficients sont des ordres de grandeur choisis à la main, pas encore calibrés sur des études (INSEE, enquêtes sociologiques, démographie historique). C'est la prochaine étape.</p>
     </div>
   </div>
 </section>
@@ -183,6 +185,7 @@ function clean(d) {
   const n = x => Number.isFinite(+x) ? +x : null;
   if (!d || typeof d.id !== 'string' || !/^[a-z0-9-]{4,40}$/.test(d.id)) return null;
   const def = { id: d.id, name: String(d.name || 'Timeline').slice(0, 40), seed: n(d.seed) >>> 0, pop: Math.min(600, Math.max(20, n(d.pop) | 0)), ratio: n(d.ratio), startedAt: n(d.startedAt), demo: !!d.demo };
+  if (n(d.fate) != null) def.fate = n(d.fate) >>> 0;
   if (!def.ratio || def.ratio <= 0 || !def.startedAt) return null;
   return def;
 }
@@ -222,7 +225,7 @@ function ensureDemo() {
   if (has && demo) { sims.delete('demo-ville'); if (cur === 'demo-ville') { cur = realDefs()[0].id; sel = null; } }
   if (!has && !demo) {
     const start = Math.floor(Date.now() / HOUR) * HOUR - 3 * HOUR;
-    addSim({ id: 'demo-ville', name: 'Démo (non enregistrée)', seed: 2026, pop: 160, ratio: 365, startedAt: start, demo: true });
+    addSim({ id: 'demo-ville', name: 'Démo (non enregistrée)', seed: 2026, fate: 777, pop: 160, ratio: 365, startedAt: start, demo: true });
   }
   if (!cur || !sims.has(cur)) cur = [...sims.keys()][0];
 }
@@ -320,6 +323,9 @@ function draw(s, now) {
   if (sel != null) {
     const p = S.byId.get(sel), q = pos.get(sel);
     if (p && q) {
+      ctx.strokeStyle = dk ? 'rgba(230,238,240,.35)' : 'rgba(19,36,46,.3)'; ctx.lineWidth = 1;
+      for (const id in p.ties) { const z = pos.get(+id); if (z && +id !== p.partner) { ctx.beginPath(); ctx.moveTo(q.x * W, q.y * H); ctx.lineTo(z.x * W, z.y * H); ctx.stroke(); } }
+      ctx.lineWidth = 1.5;
       if (p.partner && pos.get(p.partner)) { const z = pos.get(p.partner); ctx.strokeStyle = dk ? '#ff5cae' : '#d6127e'; ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(q.x * W, q.y * H); ctx.lineTo(z.x * W, z.y * H); ctx.stroke(); ctx.setLineDash([]); }
       ctx.strokeStyle = dk ? '#ffffff' : '#13242e'; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.arc(q.x * W, q.y * H, r0 + 5, 0, 7); ctx.stroke();
       ctx.font = '800 13px Overpass, sans-serif'; ctx.fillStyle = dk ? '#ffffff' : '#13242e'; const nm = E.nameOf(p), tw = ctx.measureText(nm).width, lx = q.x * W + r0 + 8 + tw > W - 4 ? q.x * W - r0 - 8 - tw : q.x * W + r0 + 8; ctx.fillText(nm, lx, q.y * H + 4);
@@ -354,9 +360,12 @@ function personLink(S, id) {
 function renderSide(force) {
   const s = sims.get(cur); if (!s) return;
   const S = s.S;
-  $('vFiche').setAttribute('aria-pressed', view === 'fiche'); $('vChron').setAttribute('aria-pressed', view === 'chron');
+  $('vFiche').setAttribute('aria-pressed', view === 'fiche'); $('vChron').setAttribute('aria-pressed', view === 'chron'); $('vHist').setAttribute('aria-pressed', view === 'hist');
   let h = '';
-  if (view === 'chron') {
+  if (view === 'hist') {
+    h = '<p class="note">Contexte actuel : valeurs ' + (S.ctx.trad > 0.55 ? 'plutôt traditionnelles' : S.ctx.trad < 0.4 ? 'plutôt libérales' : 'partagées') + ' (' + Math.round(S.ctx.trad * 100) + ' / 100), économie ' + (S.ctx.recession ? 'en récession' : S.ctx.boom ? 'prospère' : 'stable') + (S.ctx.epidemie ? ', épidémie en cours' : '') + '.</p>' +
+      '<ul class="log">' + (S.history.length ? S.history.slice().reverse().map(c => '<li><time>' + esc(gameDate(c.d)) + '</time>' + esc(c.t) + '</li>').join('') : '<li>Aucun événement historique pour l\'instant.</li>') + '</ul>';
+  } else if (view === 'chron') {
     h = '<ul class="log">' + S.chron.slice(-80).reverse().map(c => '<li><time>' + esc(gameDate(c.d)) + '</time>' + (c.id ? '<button class="link" data-p="' + c.id + '">' + esc(c.t) + '</button>' : esc(c.t)) + '</li>').join('') + '</ul>';
   } else {
     const p = sel != null ? S.byId.get(sel) : null;
@@ -364,6 +373,7 @@ function renderSide(force) {
     else {
       const age = Math.floor(E.ageOf(S, p));
       const kids = p.children.map(id => personLink(S, id)).join(', ');
+      const ties = E.tieList(S, p).filter(q => q.id !== p.partner && !p.children.includes(q.id) && !p.parents.includes(q.id)).sort((a, b) => p.ties[b.id] - p.ties[a.id]);
       h = '<h3><span class="dot" style="background:' + clsColor(p.cls) + '"></span>' + esc(E.nameOf(p)) + (p.alive ? '' : ' †') + '</h3>' +
         '<dl class="kv"><dt>Âge</dt><dd>' + age + ' ans · ' + (p.sex === 'F' ? 'femme' : 'homme') + (p.alive ? '' : ' · décès : ' + esc(p.cause)) + '</dd>' +
         '<dt>Classe</dt><dd>' + E.CLASSES[p.cls] + (p.cls !== p.clsOrig ? ' (origine ' + E.CLASSES[p.clsOrig] + ')' : '') + '</dd>' +
@@ -374,7 +384,10 @@ function renderSide(force) {
         (p.parents.length ? '<dt>Parents</dt><dd>' + p.parents.map(id => personLink(S, id)).join(', ') + '</dd>' : '') +
         (kids ? '<dt>Enfants</dt><dd>' + kids + '</dd>' : '') +
         '<dt>Santé</dt><dd><div class="bar"><i style="width:' + Math.round(p.health * 100) + '%"></i></div></dd>' +
-        '<dt>Bien-être</dt><dd><div class="bar"><i style="width:' + Math.round(p.happy * 100) + '%;background:var(--mag)"></i></div></dd></dl>' +
+        '<dt>Bien-être</dt><dd><div class="bar"><i style="width:' + Math.round(p.happy * 100) + '%;background:var(--mag)"></i></div></dd>' +
+        Object.entries(E.TRAITS).map(([k, l]) => '<dt>' + l + '</dt><dd><div class="bar"><i style="width:' + Math.round(p[k] * 100) + '%;background:var(--ink);opacity:.55"></i></div></dd>').join('') +
+        '<dt>Valeurs</dt><dd>' + (p.trad > 0.6 ? 'traditionnelles' : p.trad < 0.4 ? 'libérales' : 'modérées') + ' (' + Math.round(p.trad * 100) + ' / 100)</dd>' +
+        (ties.length ? '<dt>Proches</dt><dd>' + ties.slice(0, 10).map(q => personLink(S, q.id)).join(', ') + (ties.length > 10 ? ' et ' + (ties.length - 10) + ' autres' : '') + '</dd>' : '<dt>Proches</dt><dd>personne</dd>') + '</dl>' +
         '<h3 style="margin:14px 0 4px">Biographie</h3><ul class="log">' + (p.log.length ? p.log.slice().reverse().map(e => '<li><time>' + esc(gameDate(e.d)) + '</time>' + esc(e.t) + '</li>').join('') : '<li>Rien de notable depuis le début de la timeline.</li>') + '</ul>';
     }
   }
@@ -384,6 +397,7 @@ function renderSide(force) {
 $('side').addEventListener('click', e => { const b = e.target.closest('[data-p]'); if (b) select(+b.dataset.p); });
 $('vFiche').addEventListener('click', () => { view = 'fiche'; renderSide(); save(); });
 $('vChron').addEventListener('click', () => { view = 'chron'; renderSide(); save(); });
+$('vHist').addEventListener('click', () => { view = 'hist'; renderSide(); save(); });
 $('q').addEventListener('input', () => {
   const s = sims.get(cur), t = $('q').value.trim().toLowerCase();
   if (!s || t.length < 2) { $('hits').innerHTML = ''; return; }
@@ -399,17 +413,20 @@ const METRICS = {
   gini: { l: 'Inégalités de patrimoine (Gini)', f: v => v.toFixed(2).replace('.', ',') },
   bonheur: { l: 'Bien-être moyen', f: v => Math.round(v * 100) + ' / 100' },
   age: { l: 'Âge moyen', f: v => v.toFixed(1).replace('.', ',') + ' ans' },
-  aisee: { l: 'Part de la classe aisée', f: v => Math.round(v * 100) + ' %' }
+  aisee: { l: 'Part de la classe aisée', f: v => Math.round(v * 100) + ' %' },
+  trad: { l: 'Valeurs traditionnelles', f: v => Math.round(v * 100) + ' / 100' },
+  mobilite: { l: 'Mobilité sociale (classe ≠ origine)', f: v => Math.round(v * 100) + ' %' },
+  liens: { l: 'Connaissances par adulte', f: v => v.toFixed(1).replace('.', ',') }
 };
 function renderStats(s) {
   const st = s.S.stats, last = st[st.length - 1], prev = st[Math.max(0, st.length - 13)];
   $('statTitle').textContent = 'État de la ville · ' + s.def.name;
   const t = s.S.totals;
-  $('tiles').innerHTML = ['pop', 'chomage', 'gini', 'bonheur', 'age'].map(k => {
+  $('tiles').innerHTML = ['pop', 'chomage', 'gini', 'bonheur', 'trad', 'mobilite'].map(k => {
     const d = last[k] - prev[k];
     return '<div class="tile"><div class="v">' + METRICS[k].f(last[k]) + '</div><div class="l">' + METRICS[k].l + '</div><div class="c">' + (st.length > 12 ? (d >= 0 ? '+' : '−') + METRICS[k].f(Math.abs(d)) + ' sur un an' : 'moins d\'un an d\'histoire') + '</div></div>';
   }).join('') + '<div class="tile"><div class="v">' + t.naissances + ' / ' + t.deces + '</div><div class="l">Naissances / décès</div><div class="c">' + t.mariages + ' mariages, ' + t.separations + ' séparations</div></div>';
-  $('charts').innerHTML = ['pop', 'chomage', 'gini', 'bonheur'].map(k => '<div class="chart"><h3>' + METRICS[k].l + '</h3><svg data-k="' + k + '" height="150"></svg></div>').join('');
+  $('charts').innerHTML = ['pop', 'chomage', 'gini', 'bonheur', 'trad', 'mobilite'].map(k => '<div class="chart"><h3>' + METRICS[k].l + '</h3><svg data-k="' + k + '" height="150"></svg></div>').join('');
   for (const svg of $('charts').querySelectorAll('svg')) lineChart(svg, [{ c: dark() ? '#ff5cae' : '#d6127e', pts: st.map(x => [x.d / 365, x[svg.dataset.k]]) }], METRICS[svg.dataset.k].f);
 }
 
@@ -459,7 +476,7 @@ function renderList(now) {
     const d = s.def, started = new Date(d.startedAt);
     const actions = d.demo ? '<span class="note">exemple</span>' : confirmDel === d.id
       ? '<div class="row"><button data-del-yes="' + esc(d.id) + '">Supprimer définitivement</button><button data-del-no="1">Garder</button></div>'
-      : '<div class="row"><button data-twin="' + esc(d.id) + '">Jumelle</button><button data-del="' + esc(d.id) + '">Supprimer</button></div>';
+      : '<div class="row"><button data-twin="' + esc(d.id) + '">Même ville, autre destin</button><button data-del="' + esc(d.id) + '">Supprimer</button></div>';
     return '<tr><td><span class="dot" style="background:' + (d.demo ? '#888' : s.color) + '"></span>' + esc(d.name) + '</td><td>' + esc(speedLabel(d.ratio)) + '</td><td>' +
       esc(started.toLocaleString('fr-FR', { dateStyle: 'medium', timeStyle: 'short' })) + '</td><td>' + d.seed + ' · ' + d.pop + '</td><td>' + esc(fmtDur(exactDay(d, now))) + '</td><td>' + actions + '</td></tr>';
   }).join('');
@@ -469,8 +486,9 @@ $('tlist').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   if (b.dataset.twin) {
     const d = sims.get(b.dataset.twin).def;
-    $('fName').value = (d.name + ' (jumelle)').slice(0, 40); $('fSeed').value = d.seed; $('fPop').value = d.pop;
-    $('fSpeed').value = d.ratio >= 365 ? '10' : '365'; $('customBox').hidden = true;
+    $('fName').value = (d.name + ' bis').slice(0, 40); $('fSeed').value = d.seed; $('fPop').value = d.pop;
+    const opt = [...$('fSpeed').options].find(o => Math.abs(+o.value - d.ratio) < 1e-4);
+    if (opt) { $('fSpeed').value = opt.value; $('customBox').hidden = true; } else { $('fSpeed').value = 'custom'; $('fCustom').value = d.ratio; $('customBox').hidden = false; }
     $('form').scrollIntoView({ behavior: 'smooth', block: 'center' }); $('fSpeed').focus();
   } else if (b.dataset.del) { confirmDel = b.dataset.del; lastList = 0; }
   else if (b.dataset.delNo) { confirmDel = null; lastList = 0; }
@@ -493,13 +511,14 @@ $('form').addEventListener('submit', e => {
   const pop = Math.min(600, Math.max(20, +$('fPop').value | 0)), seed = (+$('fSeed').value >>> 0) || 1;
   if (!(ratio > 0)) { $('confirm').innerHTML = '<div class="confirm"><p>Indiquez une vitesse positive.</p></div>'; return; }
   pending = { name: $('fName').value.trim() || 'Timeline', seed, pop, ratio };
-  $('confirm').innerHTML = '<div class="confirm"><p><b>' + esc(pending.name) + '</b> · ' + esc(speedLabel(ratio)) + ' · graine ' + seed + ' · ' + pop + ' habitants.<br>Une fois démarrée, la timeline avance avec le temps réel et ne peut plus être modifiée ni mise en pause.</p><button class="go" id="goYes">Démarrer maintenant</button><button id="goNo">Annuler</button></div>';
+  $('confirm').innerHTML = '<div class="confirm"><p><b>' + esc(pending.name) + '</b> · ' + esc(speedLabel(ratio)) + ' · ville ' + seed + ' · ' + pop + ' habitants.<br>Un destin sera tiré au hasard pour cette timeline. Une fois démarrée, elle avance avec le temps réel et ne peut plus être modifiée ni mise en pause.</p><button class="go" id="goYes">Démarrer maintenant</button><button id="goNo">Annuler</button></div>';
   $('goYes').focus();
 });
 $('confirm').addEventListener('click', e => {
   if (e.target.id === 'goNo') { pending = null; $('confirm').innerHTML = ''; }
   if (e.target.id === 'goYes' && pending) {
-    const def = { ...pending, id: 'tl-' + Date.now().toString(36) + '-' + Math.floor(Math.random() * 1e6).toString(36), startedAt: Date.now() };
+    const fate = (crypto.getRandomValues(new Uint32Array(1))[0]) >>> 0;
+    const def = { ...pending, fate, id: 'tl-' + Date.now().toString(36) + '-' + Math.floor(Math.random() * 1e6).toString(36), startedAt: Date.now() };
     pending = null; $('confirm').innerHTML = '';
     addSim(def); lsSave();
     if (db) db.doc('timelines/' + def.id).set(def).catch(() => {});
@@ -521,7 +540,7 @@ function start(d) {
   ensureDemo();
   if (d && typeof d.cur === 'string' && sims.has(d.cur)) cur = d.cur;
   if (d && Number.isFinite(d.sel)) sel = d.sel;
-  if (d && (d.view === 'chron' || d.view === 'fiche')) view = d.view;
+  if (d && ['chron', 'fiche', 'hist'].includes(d.view)) view = d.view;
   if (d && METRICS[d.metric]) $('metric').value = d.metric;
   renderTabs(); renderSide(); storeNote();
   requestAnimationFrame(tick);
