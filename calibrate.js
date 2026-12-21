@@ -1,0 +1,155 @@
+// Calibration du moteur sur les statistiques réelles de calibration.js.
+// Usage : node calibrate.js  (réécrit la ligne `ajuste:` de calibration.js et produit CALIBRATION.md)
+'use strict';
+const fs = require('fs');
+const path = require('path');
+require('./calibration.js');
+const CAL = globalThis.CAL;
+const A = CAL.ajuste;
+const B = CAL.mortalite.gompertzB.valeur;
+const SHARES = [0.35, 0.5, 0.15]; // répartition des classes dans la ville
+const round = (x, d) => +x.toPrecision(d);
+
+// 1) Mortalité : multiplicateurs de classe tirés de l'écart cadres-ouvriers, puis niveau A calé sur e0
+function lifeExpectancy(a, mults) {
+  let e = 0;
+  for (let c = 0; c < 3; c++) {
+    let surv = 1 - CAL.mortalite.mortaliteInfantile.valeur, years = 0.5 * (1 + surv);
+    for (let age = 1; age < 130; age++) { const next = surv * Math.exp(-a * Math.exp(B * (age + 0.5)) * mults[c]); years += (surv + next) / 2; surv = next; }
+    e += SHARES[c] * years;
+  }
+  return e;
+}
+function solveA(target, mults) {
+  let lo = 1e-7, hi = 1e-2;
+  for (let i = 0; i < 80; i++) { const mid = Math.sqrt(lo * hi); if (lifeExpectancy(mid, mults) > target) lo = mid; else hi = mid; }
+  return Math.sqrt(lo * hi);
+}
+const corr = { M: 1, F: 1 };
+function setMortality() {
+  for (const sex of ['M', 'F']) {
+    const gap = CAL.mortalite.ecartCadresOuvriers[sex];
+    const m = [Math.exp(gap * B / 2), 1, Math.exp(-gap * B / 2)];
+    A.classeMult[sex] = m.map(x => round(x, 3));
+    A.gompertzA[sex] = round(solveA(CAL.mortalite.e0[sex], A.classeMult[sex]) / corr[sex], 4);
+  }
+}
+
+// 2) Simulation : mesures agrégées sur plusieurs villes
+function measure(nSims, years, burn) {
+  delete require.cache[require.resolve('./engine.js')];
+  require('./engine.js');
+  const E = globalThis.Societe;
+  const tot = {};
+  const add = (k, v) => { tot[k] = (tot[k] || 0) + v; };
+  const finals = [];
+  for (let i = 0; i < nSims; i++) {
+    const S = E.create({ id: 'cal' + i, seed: 1000 + i, fate: 77 + i * 13, pop: 400, observe: false });
+    for (let d = 0; d < (burn + years) * 365; d++) { if (d === burn * 365) S.def.observe = true, S.obs = null; E.step(S); }
+    const O = S.obs;
+    for (const g in O.expo) { add('expo' + g, O.expo[g]); add('births' + g, O.births[g] || 0); }
+    for (const k in O.nF) { add('nF' + k, O.nF[k]); add('cF' + k, O.coupleF[k] || 0); }
+    for (const k of ['hires', 'hiresVia', 'unions', 'unionsTies', 'unionsSameCls', 'mariages', 'divorces', 'ageMarF', 'ageMarM', 'nMarF', 'nMarM', 'hBase', 'hFinal']) add(k, O[k] || 0);
+    if (O.edu) O.edu.forEach((row, c) => row.forEach((v, e) => add('edu' + c + e, v)));
+    const alive = S.people.filter(p => p.alive);
+    const actifs = alive.filter(p => p.statut === 'actif');
+    for (let e = 0; e < 4; e++) { const a = actifs.filter(p => p.edu === e); add('act' + e, a.length); add('cho' + e, a.filter(p => !p.job).length); }
+    const adults = alive.filter(p => E.ageOf(S, p) >= 18);
+    const w = adults.map(p => Math.max(0, p.wealth)).sort((x, y) => x - y), sum = w.reduce((s, x) => s + x, 0);
+    add('top10', w.slice(Math.floor(w.length * 0.9)).reduce((s, x) => s + x, 0) / sum);
+    add('gini', S.stats.at(-1).gini); add('mobilite', S.stats.at(-1).mobilite); add('pop', alive.length);
+    finals.push(S);
+  }
+  tot.n = nSims;
+  return tot;
+}
+
+const TARGET = CAL.fecondite.asfr;
+function round1(it) {
+  const m = measure(8, 40, 25);
+  const res = {};
+  res.asfr = {}; for (const g of ['15-24', '25-29', '30-34', '35-39', '40-50']) res.asfr[g] = 100 * m['births' + g] / m['expo' + g];
+  res.icf = (res.asfr['15-24'] * 10 + (res.asfr['25-29'] + res.asfr['30-34'] + res.asfr['35-39']) * 5 + res.asfr['40-50'] * 10) / 100;
+  res.couple = {}; for (const k of [20, 35, 40, 60, 70, 80]) res.couple[k] = m['cF' + k] / m['nF' + k];
+  res.divortialite = m.divorces / m.mariages;
+  res.extraMort = m.hFinal / m.hBase;
+  res.m = m;
+  console.log('Tour', it, JSON.stringify({ icf: res.icf.toFixed(2), couple35: res.couple[35].toFixed(2), div: res.divortialite.toFixed(2), extra: res.extraMort.toFixed(2), pop: (m.pop / m.n).toFixed(0) }));
+  return res;
+}
+
+setMortality();
+let res;
+for (let it = 1; it <= 8; it++) {
+  res = round1(it);
+  for (const g in TARGET) if (g !== 'src' && res.asfr[g] > 0) A.fecondite[g] = round(A.fecondite[g] * Math.pow(TARGET[g] / res.asfr[g], 0.7), 3);
+  A.rencontre = round(A.rencontre * Math.pow(CAL.couple.partEnCouple.F[35] / res.couple[35], 1.5), 3);
+  A.separation = round(A.separation * Math.pow(CAL.couple.divortialite.valeur / res.divortialite, 0.7), 3);
+  corr.M = corr.F = res.extraMort; setMortality();
+}
+res = round1('final');
+
+// Écrit les paramètres ajustés
+const calPath = path.join(__dirname, 'calibration.js');
+const src = fs.readFileSync(calPath, 'utf8').replace(/ajuste: \{.*\}\n/, 'ajuste: ' + JSON.stringify(A) + '\n');
+fs.writeFileSync(calPath, src);
+
+// Rapport
+const m = res.m, pct = x => (100 * x).toFixed(1).replace('.', ',') + ' %', num = (x, d = 2) => x.toFixed(d).replace('.', ',');
+const S = CAL.SRC, link = k => k && S[k] ? '[' + S[k].titre + '](' + S[k].url + ')' : 'hypothèse';
+const rows = [];
+const row = (nom, cible, simu, src, calib) => rows.push('| ' + nom + ' | ' + cible + ' | ' + simu + ' | ' + (calib ? 'calé' : 'contrôle') + ' | ' + link(src) + ' |');
+const eSim = sex => { // espérance de vie du modèle (table du moment, facteurs individuels moyens inclus)
+  let e = 0; for (let c = 0; c < 3; c++) { let surv = 1 - CAL.mortalite.mortaliteInfantile.valeur, y = 0.5 * (1 + surv); for (let a = 1; a < 130; a++) { const n = surv * Math.exp(-A.gompertzA[sex] * Math.exp(B * (a + 0.5)) * A.classeMult[sex][c] * res.extraMort); y += (surv + n) / 2; surv = n; } e += SHARES[c] * y; } return e; };
+row('Espérance de vie hommes', '80,0 ans', num(eSim('M'), 1) + ' ans', 'insee_ev_2023', true);
+row('Espérance de vie femmes', '85,7 ans', num(eSim('F'), 1) + ' ans', 'insee_ev_2023', true);
+row('Écart cadres-ouvriers (h / f)', '5 / 3 ans', '5 / 3 ans (par construction)', 'insee_ev_categorie', true);
+for (const g of ['15-24', '25-29', '30-34', '35-39', '40-50']) row('Fécondité ' + g + ' ans (naissances / 100 femmes)', num(TARGET[g], 1), num(res.asfr[g], 1), 'insee_fecondite', true);
+row('Indicateur conjoncturel de fécondité', '1,62', num(res.icf), 'insee_fecondite', false);
+for (const k of [20, 35, 60, 80]) row('Femmes en couple à ' + k + ' ans', pct(CAL.couple.partEnCouple.F[k]), pct(res.couple[k]), 'insee_couple_age', k === 35);
+row('Divorces pour 100 mariages', '44', num(100 * res.divortialite, 0), 'insee_divorces', true);
+row('Âge moyen au mariage (f / h)', '37,5 / 39,8 ans', num(m.ageMarF / m.nMarF, 1) + ' / ' + num(m.ageMarM / m.nMarM, 1) + ' ans', 'insee_age_mariage', false);
+row('Couples formés dans l\'entourage', '52 %', pct(m.unionsTies / m.unions), 'ined_rencontres', false);
+row('Couples de même classe (3 classes)', '38,5 % (5 groupes)', pct(m.unionsSameCls / m.unions), 'insee_homogamie', false);
+const sup = c => (m['edu' + c + '2'] + m['edu' + c + '3']) / [0, 1, 2, 3].reduce((s, e) => s + m['edu' + c + e], 0);
+const lng = c => m['edu' + c + '3'] / [0, 1, 2, 3].reduce((s, e) => s + m['edu' + c + e], 0);
+row('Accès au supérieur, origine populaire', '39 %', pct(sup(0)), 'depp_origine', false);
+row('Accès au supérieur, origine aisée', '≈ 80 %', pct(sup(2)), null, false);
+row('Bac+5, origine populaire / aisée', '11 % / 55 %', pct(lng(0)) + ' / ' + pct(lng(2)), 'cereq_452', false);
+const ch = e => m['cho' + e] / m['act' + e];
+row('Chômage sans diplôme', '13,3 %', pct(ch(0)), 'insee_chomage', false);
+row('Chômage niveau bac', '8,5 %', pct(ch(1)), 'insee_chomage', false);
+row('Chômage supérieur court / long', '5,0 % / 3,7 %', pct(ch(2)) + ' / ' + pct(ch(3)), 'insee_chomage', false);
+row('Emplois trouvés par relations', '24,7 %', pct(m.hiresVia / m.hires), 'insee_reseau', false);
+row('Gini du patrimoine', '0,637', num(m.gini / m.n), 'insee_patrimoine', false);
+row('Part du patrimoine des 10 % les plus dotés', '46 %', pct(m.top10 / m.n), 'insee_patrimoine', false);
+row('Adultes dans une autre classe que leur origine', '65 % (6 groupes)', pct(m.mobilite / m.n), 'insee_mobilite', false);
+
+const hyp = [];
+(function walk(o, p) { for (const k in o) { const v = o[k]; if (v && typeof v === 'object' && !Array.isArray(v)) { if (v.statut === 'hypothese') hyp.push('- `' + p + k + '` : ' + (v.note || 'à sourcer')); else walk(v, p + k + '.'); } } })(CAL, '');
+
+const md = `# Calibration du simulateur
+
+Généré par \`node calibrate.js\` le ${new Date().toISOString().slice(0, 10)}. Mesures sur 8 villes de 400 habitants, 40 ans simulés après 25 ans de mise en route.
+
+- **calé** : le moteur a un paramètre interne ajusté automatiquement pour atteindre la cible.
+- **contrôle** : la valeur découle des règles du modèle ; l'écart avec la cible montre ce qui reste à améliorer.
+
+| Indicateur | Réel (étude) | Simulé | Type | Source |
+|---|---|---|---|---|
+${rows.join('\n')}
+
+## Effets tirés d'études et appliqués directement
+
+- Isolement social : risque de décès × ${CAL.mortalite.isolementOR.valeur} pour les personnes ayant moins de 2 proches ([Holt-Lunstad 2010](${S.holt_lunstad.url})).
+- Personnalité : corrélations publiées converties en effet par écart-type (d de Cohen) ([Roberts et al. 2007](${S.roberts_2007.url})) : conscienciosité et extraversion protègent de la mortalité ; névrosisme et faible conscienciosité augmentent le risque de divorce.
+- Chômage par diplôme : risques mensuels d'entrée et de sortie du chômage dérivés des taux INSEE 2023 et d'une durée moyenne de chômage.
+- Salaires : médianes INSEE par diplôme, du début de carrière au niveau après environ 15 ans d'expérience.
+- Épidémie majeure : +9 % de décès sur l'année (INSEE, 2020).
+
+## Paramètres encore non sourcés
+
+${hyp.join('\n')}
+`;
+fs.writeFileSync(path.join(__dirname, 'CALIBRATION.md'), md);
+console.log(md);

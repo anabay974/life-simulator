@@ -37,7 +37,7 @@ aside{background:var(--panel);border-left:1px solid var(--line);padding:14px 16p
 @media(max-width:900px){aside{border-left:0;border-top:1px solid var(--line);max-height:none}}
 .seg{display:flex;gap:6px;margin-bottom:12px}.seg button{flex:1}
 .seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
-ul.log{list-style:none;padding:0;margin:0;font-size:14px}
+ul.src{padding-left:20px;columns:2 340px;column-gap:32px;font-size:15px}ul.src li{margin-bottom:6px;break-inside:avoid}ul.log{list-style:none;padding:0;margin:0;font-size:14px}
 ul.log li{padding:6px 0;border-bottom:1px solid var(--line)}
 ul.log time{color:var(--mute);display:block;font-size:13px}
 .kv{display:grid;grid-template-columns:auto minmax(0,1fr);gap:2px 12px;font-size:14px;margin:10px 0}
@@ -147,17 +147,24 @@ td .row{display:flex;gap:6px;flex-wrap:wrap}
     <div class="model">
       <p><b>Hasard.</b> Chaque timeline tire au démarrage un destin secret. Le numéro de ville fixe seulement les habitants de départ ; ensuite rencontres, accidents, choix et événements historiques sont tirés au sort. Deux timelines de la même ville divergent. Le passé d'une timeline reste fixe : à la réouverture, la même histoire est rejouée jusqu'au jour courant.</p>
       <p><b>Timeline immuable.</b> Elle est définie par sa ville, sa population, sa vitesse, son destin et son heure de départ. Le jour simulé se déduit de l'heure réelle : pas de pause, pas de modification.</p>
-      <p><b>Choix individuels.</b> Chaque décision (études, travail, couple, enfants, départ du foyer) est un tirage dont la probabilité dépend de l'origine sociale, de la personnalité (ouverture, conscienciosité, extraversion, anxiété, ambition), des valeurs, de l'entourage et du contexte.</p>
-      <p><b>Rencontres.</b> Les habitants se croisent au travail, à l'école, à l'université et dans leur quartier. Les liens se renforcent ou s'usent. Les couples se forment surtout dans l'entourage, parfois par hasard, avec homogamie d'âge, de classe et de valeurs. Le réseau aide à trouver un emploi (force des liens faibles) et pèse sur l'orientation scolaire.</p>
-      <p><b>Culture.</b> Chaque habitant a des valeurs plus ou moins traditionnelles, héritées de ses parents et de l'air du temps, puis influencées par ses proches. Elles changent la probabilité de se marier, de divorcer, le nombre d'enfants désiré, l'accès des femmes aux études et à l'emploi.</p>
-      <p><b>Histoire.</b> Chaque année peuvent survenir récessions, périodes de prospérité, épidémies, réformes éducatives, mouvements de libéralisation ou de retour aux traditions. Les normes collectives suivent lentement les valeurs des habitants.</p>
-      <p><b>Chance.</b> Promotions, héritages inattendus, gain au loto, accidents, cambriolages, mauvais placements.</p>
-      <p><b>Mortalité et économie.</b> Loi de Gompertz modulée par sexe, classe, santé, isolement et épidémies. Salaires selon le diplôme, chômage selon la conjoncture, patrimoine qui rapporte.</p>
-      <p><b>Limites.</b> Tous les coefficients sont des ordres de grandeur choisis à la main, pas encore calibrés sur des études (INSEE, enquêtes sociologiques, démographie historique). C'est la prochaine étape.</p>
+      <p><b>Calibrage.</b> Les probabilités ne sont plus fixées à la main : elles partent de statistiques publiques et d'études (INSEE, DEPP, Céreq, INED, méta-analyses en psychologie). Un script fait tourner des villes de test et ajuste les paramètres internes jusqu'à retrouver l'espérance de vie, la fécondité par âge, la vie en couple et les divorces observés en France.</p>
+      <p><b>Mortalité.</b> Loi de Gompertz calée sur l'espérance de vie 2023 (80,0 ans pour les hommes, 85,7 pour les femmes), écart cadres-ouvriers de 5 et 3 ans, risque accru par l'isolement (Holt-Lunstad 2010) et modulé par la personnalité (Roberts 2007).</p>
+      <p><b>Études et emploi.</b> Accès au supérieur selon l'origine sociale (39 % en milieu populaire, 55 % de bac+5 chez les enfants de cadres), chômage et salaires selon le diplôme (INSEE 2023), un quart des emplois trouvés par relations.</p>
+      <p><b>Couple et famille.</b> Fécondité par âge de 2024, part des femmes en couple selon l'âge, 44 divorces pour 100 mariages, couples formés pour moitié dans l'entourage (INED), homogamie de classe et de valeurs. Névrosisme et faible conscienciosité augmentent le risque de séparation.</p>
+      <p><b>Culture et histoire.</b> Valeurs héritées puis influencées par les proches ; récessions environ 4 fois en 75 ans ; épidémies majeures avec +9 % de décès sur l'année (référence 2020).</p>
+      <p><b>Ce qui reste à sourcer.</b> Durée moyenne du chômage, rendement du patrimoine, fréquence des réformes et des mouvements de valeurs. Le patrimoine simulé est encore un peu moins inégal que le patrimoine réel.</p>
     </div>
   </div>
 </section>
 
+<section>
+  <div class="wrap">
+    <h2>Données utilisées</h2>
+    <ul class="src" id="sources"></ul>
+  </div>
+</section>
+
+<script src="calibration.js"></script>
 <script src="engine.js"></script>
 <script>
 {
@@ -504,6 +511,7 @@ function removeTl(id) {
 
 // ---------- Création ----------
 $('fSeed').value = 1 + Math.floor(Math.random() * 99999);
+$('sources').innerHTML = Object.values(window.CAL.SRC).map(x => '<li><a href="' + esc(x.url) + '">' + esc(x.titre) + '</a></li>').join('');
 $('fSpeed').addEventListener('change', () => { $('customBox').hidden = $('fSpeed').value !== 'custom'; });
 $('form').addEventListener('submit', e => {
   e.preventDefault();

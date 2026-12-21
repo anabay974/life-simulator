@@ -20,12 +20,15 @@ Aucune installation : ouvrir `index.html` dans un navigateur (ou servir le dossi
 
 ## Fichiers
 
+- `calibration.js` : toutes les données réelles utilisées (valeur, source, lien) et les paramètres internes ajustés.
+- `calibrate.js` : script de calibration (`node calibrate.js`). Il fait tourner des villes de test, compare aux statistiques réelles, ajuste les paramètres et régénère `CALIBRATION.md`.
+- `CALIBRATION.md` : tableau réel vs simulé pour chaque indicateur, avec ses sources.
 - `engine.js` : moteur de simulation, utilisable aussi sous Node.
-- `index.html` : interface (carte, fiche individu, chronique, histoire, statistiques, gestion des timelines).
+- `index.html` : interface (carte, fiche individu, chronique, histoire, statistiques, gestion des timelines, sources).
 
-## Limites
+## Calibration
 
-Les coefficients sont des ordres de grandeur choisis à la main, pas encore sourcés. Prochaine étape : les remplacer par des valeurs issues d'études (INSEE, sociologie de la mobilité, démographie historique).
+Le moteur n'utilise plus de coefficients choisis à la main pour ses décisions principales. Les cibles viennent de l'INSEE, de la DEPP, du Céreq, de l'INED et de méta-analyses (Holt-Lunstad 2010 sur les liens sociaux et la mortalité, Roberts et al. 2007 sur la personnalité). Voir `CALIBRATION.md` pour le détail et la liste des paramètres encore non sourcés.
 
 ## Temps réel vs accéléré
 

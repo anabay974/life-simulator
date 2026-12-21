@@ -22,7 +22,27 @@
   }
   function hashStr(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 
+  const CAL = root.CAL || (typeof require !== 'undefined' ? (require('./calibration.js'), globalThis.CAL) : null);
+  const A = CAL.ajuste;
   const Y = 365, M = 30;
+  // Effet d'un trait de personnalité (tiré uniformément entre 0 et 1) exprimé en écarts-types
+  const zOf = x => (x - 0.5) / 0.2887;
+  // Effet multiplicatif sur un risque à partir d'une corrélation publiée (r → d de Cohen, utilisé comme log-risque par écart-type)
+  const rEffect = (r, x) => Math.exp(CAL.rToD(r) * zOf(x));
+  const logit = p => Math.log(p / (1 - p));
+  // Cibles d'éducation par classe d'origine (populaire, moyenne, aisée)
+  const ED = CAL.education;
+  const P_SUP = [ED.superieur.populaire, (ED.superieur.populaire + ED.superieurAise.valeur) / 2, ED.superieurAise.valeur];
+  const P_LONG_SI_SUP = [ED.superieurLong.populaire / P_SUP[0], 0.45, ED.superieurLong.aisee / P_SUP[2]];
+  const P_SANS = [ED.sansDiplome.populaire, (ED.sansDiplome.populaire + ED.sansDiplome.aisee) / 2, ED.sansDiplome.aisee];
+  // Chômage d'équilibre par diplôme : u = s / (s + f) avec f = 1 / durée moyenne du chômage
+  const CH = CAL.emploi.chomage;
+  const U = [CH.sansDiplome, CH.bac, CH.superieurCourt, CH.superieurLong];
+  const F_FIND = 1 / CAL.emploi.dureeMoyenneChomageMois.valeur;
+  const S_LOSE = U.map(u => F_FIND * u / (1 - u));
+  const AGE_RETRAITE = CAL.emploi.ageRetraite.valeur;
+  const FEC_GROUPS = [['15-24', 15, 25], ['25-29', 25, 30], ['30-34', 30, 35], ['35-39', 35, 40], ['40-50', 40, 50]];
+  const fecGroup = a => { for (const g of FEC_GROUPS) if (a >= g[1] && a < g[2]) return g[0]; return null; };
   const PRENOMS = {
     F: ['Marie', 'Camille', 'Léa', 'Chloé', 'Manon', 'Inès', 'Sarah', 'Emma', 'Julie', 'Nadia', 'Sophie', 'Lucie', 'Yasmine', 'Claire', 'Anaïs', 'Fatou', 'Élise', 'Jeanne', 'Rose', 'Aïcha', 'Louise', 'Mathilde', 'Zoé', 'Nina', 'Agathe', 'Lina', 'Margaux', 'Hélène', 'Céline', 'Amandine'],
     M: ['Lucas', 'Hugo', 'Louis', 'Nathan', 'Karim', 'Thomas', 'Paul', 'Jules', 'Léo', 'Mehdi', 'Antoine', 'Julien', 'Marc', 'Samuel', 'Yanis', 'Bastien', 'Moussa', 'Pierre', 'Victor', 'Adam', 'Gabriel', 'Raphaël', 'Omar', 'Théo', 'Maxime', 'Nicolas', 'Damien', 'Kevin', 'Arthur', 'Simon']
@@ -54,6 +74,9 @@
   ];
 
   const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+  const healthCap = age => Math.max(0.2, 1 - age / 140);
+  // Risque annuel de décès (Gompertz) par sexe et classe
+  const hazard = (sex, cls, age) => A.gompertzA[sex] * Math.exp(CAL.mortalite.gompertzB.valeur * age) * A.classeMult[sex][cls];
   const sig = x => 1 / (1 + Math.exp(-x));
   const ageOf = (S, p) => ((p.death ?? S.day) - p.birth) / Y;
   const nameOf = p => p.prenom + ' ' + p.nom;
@@ -144,31 +167,42 @@
 
   function initAdult(S, p) {
     const r = S.r, age = ageOf(S, p);
-    p.edu = r() < studyProb(S, p, 0) ? (r() < 0.45 ? 3 : 2) : (r() < 0.7 ? 1 : 0);
-    p.wealth = Math.round([3000, 25000, 160000][p.cls] * Math.exp(norm(S) * 0.6) * (0.4 + age / 50));
-    if (age >= 64) { p.statut = 'retraité'; p.salaire = Math.round(salaryFor(S, p) * 0.7); }
+    p.edu = eduDraw(S, p, 0);
+    // Patrimoine initial : médiane INSEE ≈ 163 000 € par ménage, soit ≈ 80 000 € par adulte, très dispersé
+    p.wealth = Math.round([20000, 80000, 300000][p.cls] * Math.exp(norm(S) * 1.3) * Math.min(1.5, 0.3 + age / 50));
+    p.exp = Math.max(0, age - 20);
+    if (age >= AGE_RETRAITE) { p.statut = 'retraité'; p.salaire = Math.round(salaryFor(S, p) * 0.7); }
     else if (age < 22 && p.edu >= 2) { p.statut = 'étudiant'; }
     else { p.statut = 'actif'; if (r() < 0.9) hire(S, p, null, true); }
   }
 
-  // Probabilité d'études supérieures : origine sociale, personnalité, normes de genre, entourage, politiques publiques
+  // Probabilité d'études supérieures : la moyenne par classe d'origine est calée sur les données DEPP/Céreq ;
+  // personnalité, normes de genre, entourage et politiques publiques déplacent la probabilité autour de cette moyenne.
   function studyProb(S, p, tieEffect) {
-    let u = -1.1 + [0, 0.9, 1.9][p.clsOrig] + 1.6 * (p.amb - 0.5) + 1.0 * (p.ouv - 0.5) + 0.8 * (p.cons - 0.5);
-    if (p.sex === 'F') u -= 1.6 * Math.max(0, p.trad - 0.45);
+    let u = logit(P_SUP[p.clsOrig]) + 0.5 * zOf(p.amb) * 0.6 + 0.3 * zOf(p.ouv) * 0.6 + CAL.rToD(0.2) * zOf(p.cons) * 0.6;
+    if (p.sex === 'F') u -= 1.6 * Math.max(0, p.trad - 0.6);
     u += S.ctx.eduBoost + tieEffect;
     return sig(u);
   }
+  function eduDraw(S, p, tieEffect) {
+    const r = S.r;
+    if (r() < studyProb(S, p, tieEffect)) return r() < P_LONG_SI_SUP[p.clsOrig] ? 3 : 2;
+    return r() < P_SANS[p.clsOrig] / (1 - P_SUP[p.clsOrig]) ? 0 : 1;
+  }
 
+  // Salaire médian net INSEE selon le diplôme, du début de carrière (1-4 ans) au niveau d'ensemble (après ~15 ans)
   function salaryFor(S, p) {
-    return [1450, 1850, 2500, 3500][p.edu] * (p.cls === 2 ? 1.15 : 1) * (0.85 + p.amb * 0.3);
+    const SA = CAL.salaires, e = p.edu, k = Math.min(1, (p.exp || 0) / 15);
+    return (SA.debut[e] + (SA.ensemble[e] - SA.debut[e]) * k) * (0.85 + p.amb * 0.3);
   }
 
   function hire(S, p, via, silent) {
     let place;
     if (via && via.job && placeEdu(via.job) <= p.edu) place = via.job;
-    else place = pick(S, LIEUX.filter(l => l.type === 'travail' && l.edu <= p.edu && l.edu >= p.edu - 2)).nom;
+    else { via = null; place = pick(S, LIEUX.filter(l => l.type === 'travail' && l.edu <= p.edu && l.edu >= p.edu - 2)).nom; }
     p.job = place;
     p.salaire = Math.round(salaryFor(S, p));
+    if (S.obs && !silent) { S.obs.hires = (S.obs.hires || 0) + 1; if (via) S.obs.hiresVia = (S.obs.hiresVia || 0) + 1; }
     if (!silent) ev(S, p, 'Embauche à ' + p.job + ' (' + p.salaire + ' €/mois)' + (via ? ', grâce à ' + nameOf(via) : '') + '.');
   }
   const placeEdu = nom => (LIEUX.find(l => l.nom === nom) || { edu: 0 }).edu;
@@ -263,22 +297,23 @@
     for (const p of singles) {
       if (p.partner || !p.alive) continue;
       const age = ageOf(S, p);
-      const pm = 0.035 * (0.4 + p.extra) * (age < 35 ? 1.2 : age < 55 ? 0.6 : 0.25);
+      const pm = A.rencontre * rEffect(0.15, p.extra) * (age < 22 ? 0.5 : age < 35 ? 1.2 : age < 55 ? 0.7 : 0.3);
       if (r() > pm) continue;
       const wantSame = r() < 0.06;
       const fromTies = tieList(S, p).filter(q => !q.partner && ageOf(S, q) >= 18);
       let best = null, bs = 0.15;
       for (let i = 0; i < 12; i++) {
-        const q = (fromTies.length && r() < 0.75) ? fromTies[Math.floor(r() * fromTies.length)] : singles[Math.floor(r() * singles.length)];
+        const q = (fromTies.length && r() < CAL.couple.rencontreDansEntourage.valeur * 0.7) ? fromTies[Math.floor(r() * fromTies.length)] : singles[Math.floor(r() * singles.length)];
         if (q === p || q.partner || !q.alive) continue;
         if ((q.sex === p.sex) !== wantSame) continue;
         if (p.parents.includes(q.id) || q.parents.includes(p.id) || (p.parents.length && p.parents[0] === q.parents[0])) continue;
         const da = Math.abs(ageOf(S, q) - age);
-        const sc = Math.exp(-da / 5) * (q.cls === p.cls ? 1 : 0.4) * (1.2 - Math.abs(q.trad - p.trad)) * (0.5 + q.extra) * (0.4 + 1.2 * r()); // part de coup de foudre
+        const sc = Math.exp(-da / 5) * (q.cls === p.cls ? 1 : 0.75) * (1.2 - Math.abs(q.trad - p.trad)) * (0.5 + q.extra) * (0.4 + 1.2 * r()); // part de coup de foudre
         if (sc > bs) { bs = sc; best = q; }
       }
       if (best) {
         const met = p.ties[best.id] ? 'rencontré·e dans son entourage' : 'rencontré·e par hasard';
+        if (S.obs) { S.obs.unions = (S.obs.unions || 0) + 1; if (p.ties[best.id]) S.obs.unionsTies = (S.obs.unionsTies || 0) + 1; if (best.cls === p.cls) S.obs.unionsSameCls = (S.obs.unionsSameCls || 0) + 1; }
         couple(S, p, best); tie(p, best, 1);
         ev(S, p, 'Se met en couple avec ' + nameOf(best) + ' (' + met + ').');
         ev(S, best, 'Se met en couple avec ' + nameOf(p) + '.');
@@ -291,6 +326,7 @@
       C.trad = clamp(C.trad + 0.05 * (mean - C.trad) - 0.0003, 0, 1);
     }
     if (newYear) reclass(S);
+    if (S.def.observe) observe(S, alive);
     record(S);
   }
 
@@ -298,14 +334,14 @@
   function yearEvents(S) {
     const r = S.r, C = S.ctx;
     if (C.recession > 0) { if (!--C.recession) hist(S, 'Fin de la récession.'); }
-    else if (!C.boom && r() < 0.08) { C.recession = 1 + Math.floor(r() * 2); hist(S, 'Une récession frappe la ville.'); }
+    else if (!C.boom && r() < CAL.histoire.recessionParAn.valeur) { C.recession = 1; hist(S, 'Une récession frappe la ville.'); }
     if (C.boom > 0) { if (!--C.boom) hist(S, 'Fin de la période de prospérité.'); }
     else if (!C.recession && r() < 0.05) { C.boom = 2 + Math.floor(r() * 2); hist(S, 'Période de prospérité : les entreprises embauchent.'); }
     if (C.epidemie > 0) { if (!--C.epidemie) hist(S, 'L\'épidémie recule.'); }
-    else if (r() < 0.025) { C.epidemie = 1; hist(S, 'Une épidémie touche la ville.'); }
-    if (C.eduBoost < 1 && r() < 0.03) { C.eduBoost += 0.25; hist(S, 'Réforme éducative : bourses pour les études supérieures.'); }
-    if (r() < 0.03) { shiftValues(S, -0.06); hist(S, 'Mouvement social : les mœurs se libéralisent.'); }
-    else if (r() < 0.025) { shiftValues(S, +0.06); hist(S, 'Retour des valeurs traditionnelles.'); }
+    else if (r() < CAL.histoire.epidemieMajeureParAn.valeur) { C.epidemie = 1; hist(S, 'Une épidémie touche la ville.'); }
+    if (C.eduBoost < 1 && r() < CAL.histoire.reformeEducativeParAn.valeur) { C.eduBoost += 0.15; hist(S, 'Réforme éducative : bourses pour les études supérieures.'); }
+    if (r() < CAL.histoire.mouvementValeursParAn.valeur) { shiftValues(S, -0.06); hist(S, 'Mouvement social : les mœurs se libéralisent.'); }
+    else if (r() < CAL.histoire.mouvementValeursParAn.valeur * 0.8) { shiftValues(S, +0.06); hist(S, 'Retour des valeurs traditionnelles.'); }
   }
   function shiftValues(S, d) {
     S.ctx.trad = clamp(S.ctx.trad + d, 0, 1);
@@ -324,26 +360,34 @@
 
     // --- Santé ---
     p.health -= 0.0006 * Math.max(0, age - 30) / 10;
-    const ill = 0.004 * (1 + age / 30) * [1.4, 1, 0.7][p.cls] * (C.epidemie ? 3 : 1);
+    const ill = 0.004 * (1 + age / 30) * (C.epidemie ? 2 : 1);
     if (r() < ill) { const g = 0.1 + r() * 0.25; p.health -= g; ev(S, p, g > 0.25 ? 'Grave maladie.' : (C.epidemie ? 'Attrape la maladie de l\'épidémie.' : 'Tombe malade.')); }
-    p.health = clamp(p.health + 0.008 + (p.partner ? 0.002 : 0), 0.02, Math.max(0.2, 1 - age / 140));
+    p.health = clamp(p.health + 0.008, 0.02, healthCap(age));
 
     // --- Mortalité : loi de Gompertz, modulée par sexe, classe, santé, isolement ---
-    let h = age < 1 ? 0.0035 : 5.6e-5 * Math.exp(0.085 * age);
-    h *= (p.sex === 'M' ? 1.3 : 1) * [1.25, 1, 0.8][p.cls] * (1 + 2.5 * (1 - p.health)) * (ties.length < 2 && age > 50 ? 1.3 : 1) * (C.epidemie && age > 60 ? 2 : 1);
+    // Base : Gompertz calé sur l'espérance de vie INSEE 2023 ; classe : écart cadres-ouvriers INSEE ;
+    // santé relative à la normale pour l'âge ; isolement (Holt-Lunstad 2010) ; personnalité (Roberts 2007) ; épidémie (INSEE 2020)
+    const MO = CAL.mortalite;
+    let h = age < 1 ? MO.mortaliteInfantile.valeur : hazard(p.sex, p.cls, age);
+    h *= Math.exp(2 * (healthCap(age) - p.health));
+    if (age >= 18) h *= (ties.length < 2 ? MO.isolementOR.valeur : 1) * rEffect(MO.personnalite.cons, p.cons) * rEffect(MO.personnalite.extra, p.extra) * rEffect(MO.personnalite.nevr, p.nevr);
+    if (C.epidemie) h *= 1 + MO.epidemieSurmortalite.valeur;
+    if (S.obs && age >= 30) { const b = hazard(p.sex, p.cls, age); S.obs.hBase = (S.obs.hBase || 0) + b; S.obs.hFinal = (S.obs.hFinal || 0) + h; }
     if (r() < h / 12) return die(S, p, p.health < 0.4 ? (C.epidemie ? 'épidémie' : 'maladie') : age > 70 ? 'vieillesse' : 'accident');
 
     // --- Parcours scolaire : l'entourage compte (part des proches diplômés) ---
     if (p.statut === 'enfant' && age >= 18) {
       const educated = ties.length ? ties.filter(q => q.edu >= 2).length / ties.length : 0;
-      if (r() < studyProb(S, p, 1.2 * (educated - 0.3))) { p.edu = r() < 0.3 + 0.3 * p.cons ? 3 : 2; p.statut = 'étudiant'; ev(S, p, 'Obtient le bac et entre à l\'université.'); }
-      else { p.edu = r() < 0.55 + 0.3 * p.cons ? 1 : 0; p.statut = 'actif'; ev(S, p, p.edu ? 'Obtient le bac et cherche un emploi.' : 'Quitte l\'école sans diplôme.'); }
+      p.edu = eduDraw(S, p, 1.0 * (educated - 0.3));
+      if (S.obs) { const O = S.obs.edu || (S.obs.edu = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]); O[p.clsOrig][p.edu]++; }
+      if (p.edu >= 2) { p.statut = 'étudiant'; ev(S, p, 'Obtient le bac et entre dans le supérieur.'); }
+      else { p.statut = 'actif'; ev(S, p, p.edu ? 'Obtient un diplôme du secondaire et cherche un emploi.' : 'Quitte l\'école sans diplôme.'); }
     }
     if (p.statut === 'étudiant' && age >= (p.edu === 3 ? 23 : 21)) {
-      if (r() < 0.15 * (1 - p.cons)) { p.edu = 1; p.statut = 'actif'; ev(S, p, 'Abandonne ses études.'); }
+      if (r() < 0.1 * (1 - p.cons)) { p.edu = 1; p.statut = 'actif'; ev(S, p, 'Abandonne ses études.'); }
       else { p.statut = 'actif'; ev(S, p, 'Diplômé·e (' + EDU[p.edu] + ').'); }
     }
-    if ((p.statut === 'actif' || p.statut === 'au foyer') && age >= 64) {
+    if ((p.statut === 'actif' || p.statut === 'au foyer') && age >= AGE_RETRAITE) {
       p.statut = 'retraité'; const pen = Math.round((p.job ? p.salaire : salaryFor(S, p) * 0.6) * 0.7);
       p.job = null; p.salaire = pen; ev(S, p, 'Part à la retraite (' + pen + ' €/mois).');
     }
@@ -351,17 +395,19 @@
     // --- Emploi : le réseau aide à trouver (force des liens faibles) ---
     if (p.statut === 'actif') {
       if (p.job) {
-        const lose = 0.008 * [1.7, 1.1, 0.8, 0.6][p.edu] * (1.4 - 0.8 * p.cons) / C.econ;
+        const lose = S_LOSE[p.edu] * rEffect(-0.1, p.cons) / C.econ;
         if (r() < lose) { ev(S, p, 'Perd son emploi à ' + p.job + '.'); p.job = null; p.salaire = 0; }
-        else if (r() < 0.004 * (0.5 + p.cons + p.amb) * C.econ) { p.salaire = Math.round(p.salaire * 1.12); ev(S, p, 'Promotion, salaire porté à ' + p.salaire + ' €/mois.'); }
+        else if (r() < 0.003 * rEffect(0.2, p.cons) * C.econ) { p.amb = Math.min(1, p.amb + 0.15); p.salaire = Math.round(salaryFor(S, p)); ev(S, p, 'Promotion, salaire porté à ' + p.salaire + ' €/mois.'); }
+        else if (S.day % Y < M) p.salaire = Math.round(salaryFor(S, p)); // progression à l'ancienneté
         else if (p.sex === 'F' && p.partner && r() < 0.004 * Math.max(0, p.trad - 0.5) * 2 && p.children.some(id => { const c = S.byId.get(id); return c && c.alive && ageOf(S, c) < 6; })) {
           ev(S, p, 'Quitte son emploi pour élever ses enfants.'); p.job = null; p.salaire = 0; p.statut = 'au foyer';
         }
       } else {
+        // Un quart des emplois sont trouvés par relations (INSEE) : sans réseau, on cherche un peu moins vite
         const working = ties.filter(q => q.job);
-        const network = Math.min(1, working.length * 0.12);
-        const find = 0.09 * [0.55, 1, 1.3, 1.5][p.edu] * (p.cls === 2 ? 1.15 : 1) * C.econ * (1 + network);
-        if (r() < find) hire(S, p, working.length && r() < network ? pick(S, working) : null);
+        const net = Math.min(1, working.length / 3);
+        const find = F_FIND * C.econ * (0.8 + 0.4 * net);
+        if (r() < find) hire(S, p, working.length && r() < CAL.emploi.viaReseau.valeur / Math.max(0.3, net) * net ? pick(S, working) : null);
       }
     } else if (p.statut === 'au foyer' && (!p.partner || r() < 0.01 * (1 - p.trad))) {
       p.statut = 'actif'; ev(S, p, 'Reprend une recherche d\'emploi.');
@@ -384,7 +430,8 @@
     if (p.statut !== 'enfant') {
       const kids = p.children.filter(id => { const c = S.byId.get(id); return c && c.alive && ageOf(S, c) < 18; }).length;
       const cost = (p.partner ? 750 : 1000) + kids * 220 + [0, 250, 900][p.cls];
-      p.wealth += income - cost + p.wealth * 0.002;
+      p.wealth += income - cost + p.wealth * CAL.patrimoine.rendementAnnuel.valeur / 12;
+      if (p.job) p.exp = (p.exp || 0) + 1 / 12;
     }
 
     // --- Couple : mariage, séparation, naissances ---
@@ -392,13 +439,16 @@
       const q = S.byId.get(p.partner);
       if (q && p.id < q.id) {
         const tr = (p.trad + q.trad) / 2;
-        if (!p.married && S.day - p.since > Y && r() < 0.015 * (0.3 + 1.4 * tr)) {
+        if (!p.married && S.day - p.since > Y && r() < 0.008 * (0.3 + 1.4 * tr)) {
           p.married = q.married = true; S.totals.mariages++; p.since = q.since = S.day;
+          if (S.obs) { const O = S.obs; O.mariages = (O.mariages || 0) + 1; for (const x of [p, q]) { O['ageMar' + x.sex] = (O['ageMar' + x.sex] || 0) + ageOf(S, x); O['nMar' + x.sex] = (O['nMar' + x.sex] || 0) + 1; } }
           ev(S, p, 'Se marie avec ' + nameOf(q) + '.'); ev(S, q, 'Se marie avec ' + nameOf(p) + '.');
           chron(S, 'Mariage de ' + nameOf(p) + ' et ' + nameOf(q) + '.', p.id);
         } else {
-          const stress = (p.wealth + q.wealth < 0 ? 1.8 : 1) * (1 + 2 * (1 - (p.happy + q.happy) / 2)) * (0.7 + 0.6 * (p.nevr + q.nevr) / 2) * (1.7 - 1.4 * tr);
-          if (r() < 0.0022 * stress * (p.married ? 0.7 : 1.3)) {
+          const PD = CAL.couple.personnaliteDivorce;
+          const stress = (p.wealth + q.wealth < 0 ? 1.8 : 1) * (1 + 1.5 * (0.6 - (p.happy + q.happy) / 2)) * rEffect(PD.nevr, (p.nevr + q.nevr) / 2) * rEffect(PD.cons, (p.cons + q.cons) / 2) * (1.6 - 1.2 * tr);
+          if (r() < A.separation * stress * (p.married ? 0.7 : 1.4)) {
+            if (p.married) { S.totals.divorces = (S.totals.divorces || 0) + 1; if (S.obs) S.obs.divorces = (S.obs.divorces || 0) + 1; }
             p.partner = q.partner = null; p.married = q.married = false; S.totals.separations++;
             ev(S, p, 'Se sépare de ' + nameOf(q) + '.'); ev(S, q, 'Se sépare de ' + nameOf(p) + '.');
             chron(S, 'Séparation de ' + nameOf(p) + ' et ' + nameOf(q) + '.', p.id);
@@ -410,11 +460,12 @@
         if (f && m && f.alive && m.alive && f.partner === m.id) {
           const fa = ageOf(S, f);
           const common = f.children.filter(id => m.children.includes(id)).length;
-          const want = 1 + Math.round(tr * 4); // nombre d'enfants désiré selon les valeurs
-          if (fa >= 18 && fa < 45 && common < Math.max(1, want)) {
-            const fert = Math.exp(-((fa - 30) ** 2) / 50);
+          const g = fecGroup(fa);
+          if (g && common < 6) {
+            // Taux par âge calés sur l'INSEE (voir calibrate.js) ; les valeurs et le nombre d'enfants déjà nés modulent autour de la moyenne
             const cap = n > 900 ? Math.pow(900 / n, 3) : 1;
-            if (r() < 0.02 * fert * (0.6 + 0.8 * tr) * (common === 0 ? 1.3 : 1) * (C.recession ? 0.8 : 1) * cap) birth(S, f, m);
+            const parity = common === 0 ? 1.2 : common === 1 ? 1.1 : common === 2 ? 0.45 : 0.3;
+            if (r() < A.fecondite[g] / 12 * (0.6 + 0.8 * tr) * parity * (C.recession ? 0.9 : 1) * cap) birth(S, f, m);
           }
         }
       }
@@ -443,6 +494,7 @@
     f.children.push(c.id); m.children.push(c.id);
     tie(c, f, 1); tie(c, m, 1);
     S.totals.naissances++; S.month.naissances++;
+    if (S.obs) { const g = fecGroup(ageOf(S, f)); if (g) S.obs.births[g] = (S.obs.births[g] || 0) + 1; }
     ev(S, c, 'Naissance, ' + (c.sex === 'F' ? 'fille' : 'fils') + ' de ' + nameOf(f) + ' et ' + nameOf(m) + '.');
     ev(S, f, 'Naissance de ' + c.prenom + '.'); ev(S, m, 'Naissance de ' + c.prenom + '.');
     chron(S, 'Naissance de ' + nameOf(c) + '.', c.id);
@@ -450,6 +502,7 @@
 
   function die(S, p, cause) {
     p.alive = false; p.death = S.day; p.cause = cause;
+    if (S.obs && p.birth >= 0) (S.obs.deaths || (S.obs.deaths = [])).push({ sex: p.sex, cls: p.clsOrig, age: ageOf(S, p) });
     S.totals.deces++; S.month.deces++;
     ev(S, p, 'Décès (' + cause + ') à ' + Math.floor(ageOf(S, p)) + ' ans.');
     chron(S, 'Décès de ' + nameOf(p) + ', ' + Math.floor(ageOf(S, p)) + ' ans (' + cause + ').', p.id);
@@ -465,6 +518,18 @@
     const share = Math.max(0, p.wealth) * (p.partner ? 0.4 : 1) / Math.max(1, heirs.length);
     if (heirs.length) for (const c of heirs) { c.wealth += share; if (share > 5000) ev(S, c, 'Hérite de ' + Math.round(share) + ' €.'); }
     p.partner = null;
+  }
+
+  // Mesures utilisées par calibrate.js pour comparer la ville simulée aux statistiques réelles
+  function observe(S, alive) {
+    const O = S.obs || (S.obs = { expo: {}, births: {}, coupleF: {}, nF: {} });
+    for (const p of alive) {
+      if (!p.alive || p.sex !== 'F') continue;
+      const a = ageOf(S, p), g = fecGroup(a);
+      if (g) O.expo[g] = (O.expo[g] || 0) + 1 / 12;
+      const k = Math.round(a / 5) * 5;
+      if ([20, 35, 40, 60, 70, 80].includes(k)) { O.nF[k] = (O.nF[k] || 0) + 1; if (p.partner) O.coupleF[k] = (O.coupleF[k] || 0) + 1; }
+    }
   }
 
   function reclass(S) {
@@ -507,5 +572,5 @@
     S.month = { naissances: 0, deces: 0 };
   }
 
-  root.Societe = { create, step, ageOf, nameOf, tieList, CLASSES, EDU, TRAITS, QUARTIERS, LIEUX, Y, M };
+  root.Societe = { create, step, ageOf, nameOf, tieList, hazard, CAL, CLASSES, EDU, TRAITS, QUARTIERS, LIEUX, Y, M };
 })(typeof window !== 'undefined' ? window : globalThis);
