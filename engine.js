@@ -32,7 +32,7 @@
   const logit = p => Math.log(p / (1 - p));
   // Cibles d'éducation par classe d'origine (populaire, moyenne, aisée)
   const ED = CAL.education;
-  const P_SUP = [ED.superieur.populaire, (ED.superieur.populaire + ED.superieurAise.valeur) / 2, ED.superieurAise.valeur];
+  const P_SUP = [ED.superieur.populaire, ED.superieurMoyenne.valeur, ED.superieurAise.valeur];
   const P_LONG_SI_SUP = [ED.superieurLong.populaire / P_SUP[0], 0.45, ED.superieurLong.aisee / P_SUP[2]];
   const P_SANS = [ED.sansDiplome.populaire, (ED.sansDiplome.populaire + ED.sansDiplome.aisee) / 2, ED.sansDiplome.aisee];
   // Chômage d'équilibre par diplôme : u = s / (s + f) avec f = 1 / durée moyenne du chômage
@@ -74,6 +74,8 @@
   ];
 
   const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
+  // Rendement réel du patrimoine, croissant avec sa taille (Jordà 2019, Fagereng 2020)
+  const wealthReturn = w => { const R = CAL.patrimoine.rendement; if (w <= 0) return 0; const k = clamp(Math.log10(w / R.seuilBas) / Math.log10(R.seuilHaut / R.seuilBas), 0, 1); return R.bas + (R.haut - R.bas) * k; };
   const healthCap = age => Math.max(0.2, 1 - age / 140);
   // Risque annuel de décès (Gompertz) par sexe et classe
   const hazard = (sex, cls, age) => A.gompertzA[sex] * Math.exp(CAL.mortalite.gompertzB.valeur * age) * A.classeMult[sex][cls];
@@ -89,7 +91,7 @@
     const S = {
       def, r: r0, day: 0, people: [], byId: new Map(), next: 1,
       chron: [], stats: [], history: [],
-      ctx: { trad: 0.55, econ: 1, recession: 0, boom: 0, epidemie: 0, eduBoost: 0 },
+      ctx: { trad: CAL.valeurs.tradActuel.valeur, econ: 1, recession: 0, boom: 0, epidemie: 0, eduBoost: 0 },
       totals: { naissances: 0, deces: 0, mariages: 0, separations: 0 },
       month: { naissances: 0, deces: 0 }
     };
@@ -100,7 +102,7 @@
       const age = 20 + Math.floor(Math.pow(r(), 1.3) * 65);
       const nom = pick(S, NOMS);
       const home = newHome(S, cls);
-      const hTrad = clamp(S.ctx.trad + (age - 45) * 0.004 + norm(S) * 0.15, 0, 1); // les aînés plus traditionnels
+      const hTrad = clamp(S.ctx.trad - (age - 45) * CAL.valeurs.tendanceAnnuelle.valeur + norm(S) * 0.15, 0, 1); // les générations anciennes sont plus traditionnelles (EVS)
       const a = person(S, { sex: r() < 0.5 ? 'F' : 'M', age, cls, nom, home, trad: hTrad });
       initAdult(S, a);
       if (r() < 0.62 && age < 82) {
@@ -323,7 +325,7 @@
     const adults = alive.filter(p => p.alive && ageOf(S, p) >= 18);
     if (adults.length) {
       const mean = adults.reduce((s, p) => s + p.trad, 0) / adults.length;
-      C.trad = clamp(C.trad + 0.05 * (mean - C.trad) - 0.0003, 0, 1);
+      C.trad = clamp(C.trad + 0.02 * (mean - C.trad) + CAL.valeurs.tendanceAnnuelle.valeur / 12, 0, 1);
     }
     if (newYear) reclass(S);
     if (S.def.observe) observe(S, alive);
@@ -355,7 +357,7 @@
     // --- Influence de l'entourage sur les valeurs (plus forte chez les jeunes et les esprits ouverts) ---
     if (ties.length && age >= 12) {
       const m = ties.reduce((s, q) => s + q.trad, 0) / ties.length;
-      p.trad = clamp(p.trad + (m - p.trad) * 0.01 * (0.5 + p.ouv) * (age < 30 ? 1.5 : 0.7), 0, 1);
+      p.trad = clamp(p.trad + (m - p.trad) * 0.01 * (0.5 + p.ouv) * (age < 30 ? 1 : CAL.valeurs.stabiliteAdulte.valeur), 0, 1);
     }
 
     // --- Santé ---
@@ -430,7 +432,7 @@
     if (p.statut !== 'enfant') {
       const kids = p.children.filter(id => { const c = S.byId.get(id); return c && c.alive && ageOf(S, c) < 18; }).length;
       const cost = (p.partner ? 750 : 1000) + kids * 220 + [0, 250, 900][p.cls];
-      p.wealth += income - cost + p.wealth * CAL.patrimoine.rendementAnnuel.valeur / 12;
+      p.wealth += income - cost + p.wealth * wealthReturn(p.wealth) / 12;
       if (p.job) p.exp = (p.exp || 0) + 1 / 12;
     }
 

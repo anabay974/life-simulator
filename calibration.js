@@ -30,7 +30,16 @@
     holt_lunstad: { titre: 'Holt-Lunstad, Smith et Layton (2010), Social relationships and mortality risk, PLoS Medicine', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC2910600' },
     roberts_2007: { titre: 'Roberts et al. (2007), The Power of Personality, Perspectives on Psychological Science', url: 'https://classdat.appstate.edu/COB/MGT/VillanPD/OB%20Fall%202021/Unit%201%20-%20Inference/Personality%20Articles/The%20Power%20of%20Personality%202007.pdf' },
     insee_deces_2020: { titre: 'INSEE Première, Décès en 2020 : +9 % par rapport à 2019', url: 'https://www.insee.fr/fr/statistiques/5347349' },
-    insee_recession_2009: { titre: 'INSEE, Comptes de la Nation 2009, récession sans précédent depuis l\'après-guerre', url: 'https://www.insee.fr/fr/statistiques/1281253' }
+    rodriguez_gompertz: { titre: 'G. Rodríguez (Princeton), ajustement de Gompertz à la table de mortalité (pente 0,0858 ; doublement en 8 ans)', url: 'https://grodri.github.io/demography/us2002gompertz' },
+    insee_fqp_origine: { titre: 'INSEE, France portrait social 2018, diplômés du supérieur selon la profession du père (FQP 2014-2015)', url: 'https://insee.fr/fr/statistiques/fichier/3646143/FPORSOC18n5_F5.5.pdf' },
+    francetravail_duree: { titre: 'France Travail, Durée de chômage au 3e trimestre 2023 (indicateur conjoncturel : 328 jours)', url: 'https://www.francetravail.org/files/live/sites/peorg/files/documents/Statistiques-et-analyses/S%26I/si_24.006_duree_de_chomage_au_troisieme_trimestre_2023.pdf' },
+    drees_retraite: { titre: 'DREES, Les retraités et les retraites 2025, fiche 15 : âge moyen de départ (62 ans et 8 mois en 2023)', url: 'https://drees.solidarites-sante.gouv.fr/sites/default/files/2025-07/Fiche%2015%20-%20L%27%C3%A2ge%20moyen%20de%20d%C3%A9part%20%C3%A0%20la%20retraite%20et%20son%20%C3%A9volution.pdf' },
+    jorda_2019: { titre: 'Jordà et al., The Rate of Return on Everything (rendements réels 1870-2015 : actifs sûrs 1-3 %, logement et actions ≈ 7 %)', url: 'https://cepr.org/article/rate-return-everything' },
+    fagereng_2020: { titre: 'Fagereng, Guiso, Malacrino, Pistaferri (2020), Heterogeneity and Persistence in Returns to Wealth, Econometrica (500 points de base entre 10e et 90e centile)', url: 'https://www.nber.org/papers/w22822' },
+    bonnet_2022: { titre: 'Bonnet, Thuilliez, d\'Albis (2022), mortalité grippale en France depuis 1950 (pics de 1957 et 1969), Demographic Research', url: 'https://www.demographic-research.org/volumes/vol47/19' },
+    insee_pib_2020: { titre: 'INSEE, Évolution du PIB, données annuelles (2020 : -7,9 %)', url: 'https://www.insee.fr/fr/statistiques/2830613' },
+    evs_cnrs: { titre: 'CNRS Le journal (2019), enquête European Values Study 1981-2018 : indice de libéralisme des mœurs de 4,3 à 6,4 sur 10', url: 'https://news.cnrs.fr/node/1465' },
+    insee_recession_2009: { titre: 'INSEE Première n°1294, Comptes de la Nation 2009 (reculs du PIB : 1975 -1,0 %, 1993 -0,9 %, 2009 -2,6 %)', url: 'https://www.insee.fr/fr/statistiques/1281253' }
   };
 
   // Convertit une corrélation r en écart standardisé d (Cohen) : d = 2r / sqrt(1 - r²)
@@ -45,7 +54,7 @@
       // Écart d'espérance de vie entre cadres et ouvriers (années)
       ecartCadresOuvriers: { M: 5, F: 3, src: 'insee_ev_categorie' },
       // Pente de Gompertz : le risque de décès augmente d'environ 9 % par année d'âge adulte (ordre de grandeur classique en démographie)
-      gompertzB: { valeur: 0.09, statut: 'hypothese', note: 'à ajuster sur les quotients de mortalité par âge de l\'INSEE' },
+      gompertzB: { valeur: 0.0858, src: 'rodriguez_gompertz', note: 'estimée sur une table américaine ; à réestimer sur les quotients INSEE par âge' },
       // Odds ratio de survie pour les personnes bien entourées vs isolées
       isolementOR: { valeur: 1.5, src: 'holt_lunstad' },
       // Corrélations entre personnalité et mortalité (Roberts 2007) : conscienciosité .09, extraversion .07, névrosisme .05
@@ -64,7 +73,11 @@
     education: {
       // Accès à l'enseignement supérieur selon l'origine
       superieur: { populaire: 0.39, ensemble: 0.53, src: 'depp_origine' },
-      superieurAise: { valeur: 0.80, statut: 'hypothese', note: 'déduit : 55 % des enfants de cadres atteignent bac+5 (Céreq) ; la part ayant accédé au supérieur est forcément plus haute' },
+      // 65,4 % de diplômés du supérieur quand le père est cadre ou profession intermédiaire (FQP).
+      // Séparé ici en 61 % (moyenne) et 80 % (aisée) pour respecter cette moyenne pondérée et les 55 % de bac+5 des enfants de cadres (Céreq).
+      superieurCadresEtInter: { valeur: 0.654, src: 'insee_fqp_origine' },
+      superieurMoyenne: { valeur: 0.61, src: 'insee_fqp_origine', note: 'répartition déduite de la moyenne FQP' },
+      superieurAise: { valeur: 0.80, src: 'cereq_452', note: 'répartition déduite : au moins 55 % (bac+5) et cohérente avec la moyenne FQP' },
       // Diplômés du supérieur long (bac+5)
       superieurLong: { populaire: 0.11, aisee: 0.55, src: 'cereq_452' },
       // Sans diplôme du second cycle
@@ -74,10 +87,10 @@
     emploi: {
       // Taux de chômage par diplôme (2023) : sans diplôme, bac (CAP-BEP 7,3 % et bac 8,8 %), supérieur
       chomage: { sansDiplome: 0.133, bac: 0.085, superieurCourt: 0.05, superieurLong: 0.04, ensemble: 0.073, src: 'insee_chomage', note: 'supérieur long : taux des cadres (3,7 %)' },
-      dureeMoyenneChomageMois: { valeur: 9, statut: 'hypothese', note: 'à sourcer (DARES, durée moyenne d\'inscription)' },
+      dureeMoyenneChomageMois: { valeur: 328 / 30.4, src: 'francetravail_duree' },
       // Part des emplois trouvés grâce aux relations personnelles ou professionnelles
       viaReseau: { valeur: 0.247, src: 'insee_reseau' },
-      ageRetraite: { valeur: 64, statut: 'hypothese', note: 'âge légal variable selon la génération et les réformes' }
+      ageRetraite: { valeur: 62 + 8 / 12, src: 'drees_retraite' }
     },
 
     salaires: {
@@ -104,7 +117,9 @@
       gini: { valeur: 0.637, src: 'insee_patrimoine' },
       partTop10: { valeur: 0.46, src: 'insee_patrimoine' },
       medianBrut: { valeur: 163100, src: 'insee_patrimoine' },
-      rendementAnnuel: { valeur: 0.024, statut: 'hypothese', note: 'à sourcer (rendement moyen du patrimoine des ménages)' }
+      // Rendement réel annuel selon le niveau de patrimoine : épargne sûre en bas, logement et actions en haut,
+      // avec un écart d'environ 5 points entre petits et gros patrimoines
+      rendement: { bas: 0.01, haut: 0.06, seuilBas: 10000, seuilHaut: 1000000, src: 'jorda_2019', src2: 'fagereng_2020' }
     },
 
     mobilite: {
@@ -113,14 +128,25 @@
 
     histoire: {
       // Années de recul du PIB en France depuis 1950 : 1975, 1993, 2009, 2020, soit 4 en 75 ans
-      recessionParAn: { valeur: 4 / 75, src: 'insee_recession_2009', note: 'liste des années de recul du PIB à vérifier sur les séries longues INSEE' },
-      epidemieMajeureParAn: { valeur: 3 / 75, statut: 'hypothese', note: 'grippes de 1957 et 1968, Covid-19 en 2020' },
-      reformeEducativeParAn: { valeur: 0.03, statut: 'hypothese' },
-      mouvementValeursParAn: { valeur: 0.03, statut: 'hypothese' }
+      // Années de recul du PIB depuis 1950 : 1975, 1993, 2009 (INSEE n°1294) et 2020 (INSEE PIB), soit 4 en 75 ans
+      recessionParAn: { valeur: 4 / 75, src: 'insee_recession_2009', src2: 'insee_pib_2020' },
+      // Épidémies majeures depuis 1950 : grippes de 1957 et 1969 (Bonnet et al. 2022), Covid-19 en 2020 (INSEE)
+      epidemieMajeureParAn: { valeur: 3 / 75, src: 'bonnet_2022', src2: 'insee_deces_2020' },
+      reformeEducativeParAn: { valeur: 0.03, statut: 'hypothese', note: 'aucune étude trouvée qui chiffre la fréquence et l\'effet des réformes sur l\'accès au supérieur' },
+      mouvementValeursParAn: { valeur: 0.02, statut: 'hypothese', note: 'chocs ponctuels ; la tendance de fond, elle, est sourcée (valeurs.tendanceAnnuelle)' }
+    },
+
+    valeurs: {
+      // Indice de libéralisme des mœurs (EVS) : 4,3 en 1981, 6,4 en 2018 sur une échelle de 1 à 10.
+      // Dans le modèle, traditionalisme = 1 - (indice - 1) / 9 : 0,63 en 1981, 0,40 en 2018.
+      tradActuel: { valeur: 0.40, src: 'evs_cnrs' },
+      tendanceAnnuelle: { valeur: -(6.4 - 4.3) / 9 / 37, src: 'evs_cnrs', note: 'environ -0,006 par an' },
+      // Les valeurs se forment dans l'enfance et changent peu ensuite : influence des proches faible après 30 ans
+      stabiliteAdulte: { valeur: 0.3, src: 'evs_cnrs', note: 'qualitatif dans la source ; le coefficient lui-même est une hypothèse' }
     },
 
     // Paramètres internes réglés par calibrate.js (ne pas modifier à la main)
-    ajuste: {"gompertzA":{"M":0.00002638,"F":0.00001604},"classeMult":{"M":[1.25,1,0.799],"F":[1.14,1,0.874]},"fecondite":{"15-24":0.0993,"25-29":0.16,"30-34":0.203,"35-39":0.131,"40-50":0.0212},"rencontre":0.00479,"separation":0.00276}
+    ajuste: {"gompertzA":{"M":0.0000353,"F":0.00002193},"classeMult":{"M":[1.24,1,0.807],"F":[1.14,1,0.879]},"fecondite":{"15-24":0.116,"25-29":0.172,"30-34":0.223,"35-39":0.16,"40-50":0.0234},"rencontre":0.00531,"separation":0.00223}
   };
 
   root.CAL = CAL;

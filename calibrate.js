@@ -114,7 +114,8 @@ row('Couples de même classe (3 classes)', '38,5 % (5 groupes)', pct(m.unionsSam
 const sup = c => (m['edu' + c + '2'] + m['edu' + c + '3']) / [0, 1, 2, 3].reduce((s, e) => s + m['edu' + c + e], 0);
 const lng = c => m['edu' + c + '3'] / [0, 1, 2, 3].reduce((s, e) => s + m['edu' + c + e], 0);
 row('Accès au supérieur, origine populaire', '39 %', pct(sup(0)), 'depp_origine', false);
-row('Accès au supérieur, origine aisée', '≈ 80 %', pct(sup(2)), null, false);
+row('Accès au supérieur, origine moyenne', '61 % (déduit)', pct(sup(1)), 'insee_fqp_origine', false);
+row('Accès au supérieur, origine aisée', '80 % (déduit)', pct(sup(2)), 'cereq_452', false);
 row('Bac+5, origine populaire / aisée', '11 % / 55 %', pct(lng(0)) + ' / ' + pct(lng(2)), 'cereq_452', false);
 const ch = e => m['cho' + e] / m['act' + e];
 row('Chômage sans diplôme', '13,3 %', pct(ch(0)), 'insee_chomage', false);
@@ -145,7 +146,15 @@ ${rows.join('\n')}
 - Personnalité : corrélations publiées converties en effet par écart-type (d de Cohen) ([Roberts et al. 2007](${S.roberts_2007.url})) : conscienciosité et extraversion protègent de la mortalité ; névrosisme et faible conscienciosité augmentent le risque de divorce.
 - Chômage par diplôme : risques mensuels d'entrée et de sortie du chômage dérivés des taux INSEE 2023 et d'une durée moyenne de chômage.
 - Salaires : médianes INSEE par diplôme, du début de carrière au niveau après environ 15 ans d'expérience.
-- Épidémie majeure : +9 % de décès sur l'année (INSEE, 2020).
+- Épidémie majeure : +9 % de décès sur l'année (INSEE, 2020), 3 épidémies majeures en 75 ans (1957, 1969, 2020).
+- Récessions : 4 années de recul du PIB depuis 1950 (1975, 1993, 2009, 2020).
+- Rendement réel du patrimoine : de 1 % pour l'épargne modeste à 6 % pour les gros patrimoines (Jordà et al. 2019 ; Fagereng et al. 2020).
+- Durée moyenne du chômage : 328 jours (France Travail, 2023). Âge moyen de départ à la retraite : 62 ans et 8 mois (DREES, 2023).
+- Valeurs : traditionalisme de départ 0,40 et recul d'environ 0,006 par an, d'après l'indice de libéralisme des mœurs de l'enquête European Values Study (4,3 en 1981, 6,4 en 2018).
+
+## Toutes les sources
+
+${Object.values(S).map(x => '- [' + x.titre + '](' + x.url + ')').join('\n')}
 
 ## Paramètres encore non sourcés
 
