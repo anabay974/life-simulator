@@ -74,21 +74,66 @@
   ];
 
   const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
-  // Rendement réel du patrimoine, croissant avec sa taille (Jordà 2019, Fagereng 2020)
-  const wealthReturn = w => { const R = CAL.patrimoine.rendement; if (w <= 0) return 0; const k = clamp(Math.log10(w / R.seuilBas) / Math.log10(R.seuilHaut / R.seuilBas), 0, 1); return R.bas + (R.haut - R.bas) * k; };
-  // Flux annuel net du patrimoine : rendement après impôt (PFU), moins IFI, moins dépense prélevée sur le patrimoine
   const bareme = (x, tr) => { let t = 0; for (let i = 0; i < tr.length; i++) { const lo = tr[i][0], hi = i + 1 < tr.length ? tr[i + 1][0] : Infinity; if (x > lo) t += (Math.min(x, hi) - lo) * tr[i][1]; } return t; };
-  function wealthFlows(S, p) {
-    const w = p.wealth, PT = CAL.patrimoine;
-    if (w <= 0) return 0;
-    const gross = w * wealthReturn(w);
-    const tax = gross * PT.impotRevenusCapital.valeur + (w >= PT.ifi.seuil ? bareme(w, PT.ifi.tranches) : 0);
-    const liq = Math.min(w, PT.partLiquide.valeur);
-    const spend = liq * PT.consommation.liquide + (w - liq) * PT.consommation.illiquide;
-    if (S.obs) { S.obs.impots = (S.obs.impots || 0) + tax / 12; }
-    S.totals.impots = (S.totals.impots || 0) + tax / 12;
-    return gross - tax - spend;
+
+  // Composition typique du patrimoine selon son montant (INSEE), interpolée sur une échelle logarithmique
+  function targetMix(w) {
+    const pts = CAL.patrimoine.composition.points;
+    if (w <= pts[0][0]) return pts[0].slice(1);
+    if (w >= pts[pts.length - 1][0]) return pts[pts.length - 1].slice(1);
+    for (let i = 1; i < pts.length; i++) if (w < pts[i][0]) {
+      const a = pts[i - 1], b = pts[i], k = Math.log(w / a[0]) / Math.log(b[0] / a[0]);
+      return [1, 2, 3].map(j => a[j] + (b[j] - a[j]) * k);
+    }
   }
+  // Comptes de chaque habitant : épargne disponible (ep), logement (im), placements financiers (pl), biens professionnels (pro)
+  function initParts(w) {
+    if (w <= 0) return { ep: w, im: 0, pl: 0, pro: 0 };
+    const [fin, imm, pro] = targetMix(w), plaf = CAL.patrimoine.actifs.epargne.plafond;
+    const finW = w * fin, ep = Math.min(finW, plaf);
+    return { ep, im: imm > 0.3 ? w * imm : 0, pl: finW - ep + (imm > 0.3 ? 0 : w * imm), pro: w * pro };
+  }
+  const partsSum = P => P.ep + P.im + P.pl + P.pro;
+
+  // Un mois de patrimoine : épargne du mois, rendement de chaque type de bien, impôts, dépense prélevée sur le patrimoine
+  function wealthMonth(S, p, net) {
+    const PT = CAL.patrimoine, AC = PT.actifs, CO = PT.consommation;
+    const P = p.parts || (p.parts = initParts(p.wealth));
+    P.ep += p.wealth - partsSum(P); // héritage, loto, cambriolage… arrivent sur l'épargne
+    P.ep += net;
+    const gEp = Math.max(0, P.ep) * AC.epargne.reel / 12;             // épargne réglementée : exonérée
+    const gIm = P.im * AC.immobilier.plusValue / 12;                   // résidence principale : non imposée
+    const gPl = P.pl * AC.placements.reel / 12, gPro = P.pro * AC.professionnel.reel / 12;
+    const tCap = (gPl + gPro) * PT.impotRevenusCapital.valeur;         // prélèvement forfaitaire unique
+    const ifi = P.im >= PT.ifi.seuil ? bareme(P.im, PT.ifi.tranches) / 12 : 0; // IFI : immobilier seulement
+    const spend = (Math.max(0, P.ep) * CO.liquide + (P.pl + P.pro) * CO.illiquide + P.im * CO.immobilier) / 12;
+    P.ep += gEp - spend - ifi - tCap; P.im += gIm; P.pl += gPl; P.pro += gPro;
+    if (P.ep < 0 && P.pl > 0) { const m = Math.min(P.pl, -P.ep); P.pl -= m; P.ep += m; }
+    const tax = tCap + ifi;
+    if (S.obs) S.obs.impots = (S.obs.impots || 0) + tax;
+    S.totals.impots = (S.totals.impots || 0) + tax;
+    p.wealth = partsSum(P);
+  }
+  // Une fois par an, chacun se rapproche de la composition typique de son niveau de patrimoine
+  function rebalance(S, p) {
+    const P = p.parts; if (!P) return;
+    const w = partsSum(P); if (w <= 0) return;
+    const [, imm, pro] = targetMix(w), plaf = CAL.patrimoine.actifs.epargne.plafond;
+    if (P.im === 0) {
+      if (imm < 0.3) return;
+      // premier achat : un logement entier, payé avec l'épargne et les placements
+      const buy = Math.min(w * imm, P.ep + P.pl);
+      if (buy <= 0) return;
+      const fromEp = Math.min(Math.max(0, P.ep), buy); P.ep -= fromEp; P.pl -= buy - fromEp; P.im = buy;
+      ev(S, p, 'Devient propriétaire de son logement (' + Math.round(buy) + ' €).');
+      return;
+    }
+    const k = 0.3;
+    P.im += (w * imm - P.im) * k; P.pro += (w * pro - P.pro) * k;
+    const finW = w - P.im - P.pro;
+    P.ep = Math.min(finW, plaf); P.pl = finW - P.ep;
+  }
+
   const healthCap = age => Math.max(0.2, 1 - age / 140);
   // Risque annuel de décès (Gompertz) par sexe et classe
   const hazard = (sex, cls, age) => A.gompertzA[sex] * Math.exp(CAL.mortalite.gompertzB.valeur * age) * A.classeMult[sex][cls];
@@ -445,7 +490,8 @@
     if (p.statut !== 'enfant') {
       const kids = p.children.filter(id => { const c = S.byId.get(id); return c && c.alive && ageOf(S, c) < 18; }).length;
       const cost = (p.partner ? 750 : 1000) + kids * 220 + [0, 250, 900][p.cls];
-      p.wealth += income - cost + wealthFlows(S, p) / 12;
+      wealthMonth(S, p, income - cost);
+      if (S.day % Y < M) rebalance(S, p);
       if (p.job) p.exp = (p.exp || 0) + 1 / 12;
     }
 

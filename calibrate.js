@@ -57,6 +57,7 @@ function measure(nSims, years, burn) {
     const adults = alive.filter(p => E.ageOf(S, p) >= 18);
     const w = adults.map(p => Math.max(0, p.wealth)).sort((x, y) => x - y), sum = w.reduce((s, x) => s + x, 0);
     add('top10', w.slice(Math.floor(w.length * 0.9)).reduce((s, x) => s + x, 0) / sum);
+    add('proprio', adults.filter(p => p.parts && p.parts.im > 0).length / adults.length);
     add('gini', S.stats.at(-1).gini); add('mobilite', S.stats.at(-1).mobilite); add('pop', alive.length);
     finals.push(S);
   }
@@ -65,8 +66,8 @@ function measure(nSims, years, burn) {
 }
 
 const TARGET = CAL.fecondite.asfr;
-function round1(it) {
-  const m = measure(8, 40, 25);
+function round1(it, n) {
+  const m = measure(n || 14, 40, 25);
   const res = {};
   res.asfr = {}; for (const g of ['15-24', '25-29', '30-34', '35-39', '40-50']) res.asfr[g] = 100 * m['births' + g] / m['expo' + g];
   res.icf = (res.asfr['15-24'] * 10 + (res.asfr['25-29'] + res.asfr['30-34'] + res.asfr['35-39']) * 5 + res.asfr['40-50'] * 10) / 100;
@@ -80,14 +81,14 @@ function round1(it) {
 
 setMortality();
 let res;
-for (let it = 1; it <= 8; it++) {
+for (let it = 1; it <= 6; it++) {
   res = round1(it);
   for (const g in TARGET) if (g !== 'src' && res.asfr[g] > 0) A.fecondite[g] = round(A.fecondite[g] * Math.pow(TARGET[g] / res.asfr[g], 0.7), 3);
   A.rencontre = round(A.rencontre * Math.pow(CAL.couple.partEnCouple.F[35] / res.couple[35], 1.5), 3);
   A.separation = round(A.separation * Math.pow(CAL.couple.divortialite.valeur / res.divortialite, 0.7), 3);
   corr.M = corr.F = res.extraMort; setMortality();
 }
-res = round1('final');
+res = round1('final', 24);
 
 // Écrit les paramètres ajustés
 const calPath = path.join(__dirname, 'calibration.js');
@@ -124,6 +125,7 @@ row('Chômage supérieur court / long', '5,0 % / 3,7 %', pct(ch(2)) + ' / ' + pc
 row('Emplois trouvés par relations', '24,7 %', pct(m.hiresVia / m.hires), 'insee_reseau', false);
 row('Gini du patrimoine', '0,637', num(m.gini / m.n), 'insee_patrimoine', false);
 row('Part du patrimoine des 10 % les plus dotés', '46 %', pct(m.top10 / m.n), 'insee_patrimoine', false);
+row('Propriétaires de leur logement', '57,7 % des ménages', pct(m.proprio / m.n) + ' des adultes', 'sdes_proprietaires', false);
 row('Adultes dans une autre classe que leur origine', '65 % (6 groupes)', pct(m.mobilite / m.n), 'insee_mobilite', false);
 
 const hyp = [];
@@ -131,7 +133,7 @@ const hyp = [];
 
 const md = `# Calibration du simulateur
 
-Généré par \`node calibrate.js\` le ${new Date().toISOString().slice(0, 10)}. Mesures sur 8 villes de 400 habitants, 40 ans simulés après 25 ans de mise en route.
+Généré par \`node calibrate.js\` le ${new Date().toISOString().slice(0, 10)}. Mesures finales sur 24 villes de 400 habitants, 40 ans simulés après 25 ans de mise en route.
 
 - **calé** : le moteur a un paramètre interne ajusté automatiquement pour atteindre la cible.
 - **contrôle** : la valeur découle des règles du modèle ; l'écart avec la cible montre ce qui reste à améliorer.
@@ -149,8 +151,9 @@ ${rows.join('\n')}
 - Épidémie majeure : +9 % de décès sur l'année (INSEE, 2020), 3 épidémies majeures en 75 ans (1957, 1969, 2020).
 - Récessions : 4 années de recul du PIB depuis 1950 (1975, 1993, 2009, 2020).
 - Rendement réel du patrimoine : de 1 % pour l'épargne modeste à 6 % pour les gros patrimoines (Jordà et al. 2019 ; Fagereng et al. 2020).
-- Fiscalité : prélèvement forfaitaire unique de 31,4 % sur les revenus du patrimoine, impôt sur la fortune immobilière au-delà de 1,3 million d'euros, droits de succession en ligne directe (abattement de 100 000 € par enfant, barème de 5 % à 45 %, conjoint exonéré).
-- Dépense prélevée sur le patrimoine (effet richesse, Chauvin et Muellbauer 2018) : 14 % par an de la part liquide, environ 2 % du reste.
+- Patrimoine en quatre comptes par habitant (épargne disponible, logement, placements, biens professionnels), dont la composition suit celle observée par l'INSEE selon le niveau de patrimoine. Rendements réels : épargne 1,0 % (exonérée), logement 1 % de plus-value (le loyer évité est consommé), placements 4,7 %, biens professionnels 6,9 % (Jordà et al.).
+- Fiscalité : prélèvement forfaitaire unique de 31,4 % sur les placements et biens professionnels, impôt sur la fortune immobilière sur le seul logement au-delà de 1,3 million d'euros, droits de succession en ligne directe (abattement de 100 000 € par enfant, barème de 5 % à 45 %, conjoint exonéré).
+- Dépense prélevée sur le patrimoine (effet richesse, Chauvin et Muellbauer 2018) : 14 % par an de l'épargne disponible, 2,2 % des placements, 1,3 % du logement.
 - Durée moyenne du chômage : 328 jours (France Travail, 2023). Âge moyen de départ à la retraite : 62 ans et 8 mois (DREES, 2023).
 - Valeurs : traditionalisme de départ 0,40 et recul d'environ 0,006 par an, d'après l'indice de libéralisme des mœurs de l'enquête European Values Study (4,3 en 1981, 6,4 en 2018).
 

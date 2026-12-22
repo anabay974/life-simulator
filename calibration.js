@@ -43,6 +43,10 @@
     ipp_ifi: { titre: 'Institut des politiques publiques, barème de l\'impôt sur la fortune immobilière depuis 2018', url: 'https://baremes.ipp.eu/parameters/taxation-du-capital/taxation_capital.impot_fortune_immobiliere_ifi_partir_2018.bareme/table/' },
     bercy_pfu: { titre: 'economie.gouv.fr, prélèvement forfaitaire unique (31,4 % depuis 2026)', url: 'https://www.economie.gouv.fr/particuliers/impots-et-fiscalite/gerer-mes-autres-impots-et-taxes/comment-fonctionne-le-prelevement-forfaitaire-unique-pfu' },
     chauvin_muellbauer: { titre: 'Chauvin et Muellbauer (2018), Consommation des ménages et effets de richesse en France, Économie et Statistique n°500-502', url: 'https://www.insee.fr/fr/statistiques/fichier/3622027/500-501-502_Chauvin-Muellbauer_FR.pdf' },
+    insee_composition: { titre: 'INSEE, Composition du patrimoine brut par décile (enquête Histoire de vie et Patrimoine, début 2021)', url: 'https://www.insee.fr/fr/statistiques/5213910' },
+    sp_livret_a: { titre: 'Service-public.fr, Livret A : taux de 1,7 %, plafond de 22 950 €, intérêts exonérés d\'impôt et de prélèvements sociaux', url: 'https://www.service-public.gouv.fr/particuliers/vosdroits/F2365' },
+    jorda_nber: { titre: 'Jordà et al. (2019), The Rate of Return on Everything, 1870-2015, document NBER w24112 (rendements réels moyens : logement 7,06 %, actions 6,88 %, obligations 2,53 %, bons du Trésor 1,03 % ; plus-values immobilières réelles ≈ 1 % par an)', url: 'https://www.nber.org/papers/w24112.pdf' },
+    sdes_proprietaires: { titre: 'SDES, Chiffres clés du logement : 57,7 % des ménages propriétaires de leur résidence principale (2021)', url: 'https://www.statistiques.developpement-durable.gouv.fr/edition-numerique/chiffres-cles-du-logement/7-proprietaires-occupants.php' },
     insee_recession_2009: { titre: 'INSEE Première n°1294, Comptes de la Nation 2009 (reculs du PIB : 1975 -1,0 %, 1993 -0,9 %, 2009 -2,6 %)', url: 'https://www.insee.fr/fr/statistiques/1281253' }
   };
 
@@ -121,17 +125,26 @@
       gini: { valeur: 0.637, src: 'insee_patrimoine' },
       partTop10: { valeur: 0.46, src: 'insee_patrimoine' },
       medianBrut: { valeur: 163100, src: 'insee_patrimoine' },
-      // Rendement réel annuel selon le niveau de patrimoine : épargne sûre en bas, logement et actions en haut,
-      // avec un écart d'environ 5 points entre petits et gros patrimoines
-      rendement: { bas: 0.01, haut: 0.06, seuilBas: 10000, seuilHaut: 1000000, src: 'jorda_2019', src2: 'fagereng_2020' },
+      // Composition du patrimoine selon son niveau : [patrimoine brut moyen, part financière, part immobilière, part professionnelle].
+      // Parts de l'INSEE par tranche de décile, recalculées sans le patrimoine « résiduel » (voitures, meubles), que le modèle n'a pas.
+      composition: {
+        points: [[1900, 0.994, 0, 0.006], [8300, 0.923, 0.003, 0.074], [21500, 0.897, 0.060, 0.043], [64300, 0.558, 0.401, 0.040], [142100, 0.222, 0.745, 0.033], [211500, 0.157, 0.825, 0.017], [285900, 0.160, 0.822, 0.018], [383300, 0.177, 0.794, 0.028], [559800, 0.214, 0.734, 0.052], [1487700, 0.242, 0.559, 0.199]],
+        src: 'insee_composition'
+      },
+      // Rendements réels annuels par type de bien
+      actifs: {
+        epargne: { reel: 0.0103, plafond: 22950, exonere: true, src: 'jorda_nber', src2: 'sp_livret_a', note: 'rendement réel des bons du Trésor ; intérêts exonérés comme ceux du Livret A' },
+        immobilier: { plusValue: 0.01, src: 'jorda_nber', note: 'le loyer évité par le propriétaire (le reste des 7 % du logement) est consommé, il ne s\'accumule pas ; plus-value de la résidence principale non imposée' },
+        placements: { reel: (0.0253 + 0.0688) / 2, src: 'jorda_nber', note: 'moitié obligations, moitié actions : la répartition est une hypothèse' },
+        professionnel: { reel: 0.0688, src: 'jorda_nber', note: 'rendement des actions' }
+      },
       // Fiscalité du patrimoine
-      impotRevenusCapital: { valeur: 0.314, src: 'bercy_pfu', note: 'appliqué à tous les revenus du patrimoine, y compris immobiliers (simplification)' },
-      ifi: { seuil: 1300000, tranches: [[800000, 0.005], [1300000, 0.007], [2570000, 0.01], [5000000, 0.0125], [10000000, 0.015]], src: 'ipp_ifi', note: 'l\'IFI ne vise que l\'immobilier ; le modèle ne distingue pas encore les actifs et l\'applique à tout le patrimoine' },
+      impotRevenusCapital: { valeur: 0.314, src: 'bercy_pfu', note: 'appliqué aux placements et au patrimoine professionnel ; l\'épargne réglementée est exonérée' },
+      ifi: { seuil: 1300000, tranches: [[800000, 0.005], [1300000, 0.007], [2570000, 0.01], [5000000, 0.0125], [10000000, 0.015]], src: 'ipp_ifi', note: 'appliqué au seul patrimoine immobilier' },
       succession: { abattementEnfant: 100000, tranches: [[0, 0.05], [8072, 0.10], [12109, 0.15], [15932, 0.20], [552324, 0.30], [902838, 0.40], [1805677, 0.45]], conjointExonere: true, src: 'sp_succession' },
       // Dépense prélevée chaque année sur le patrimoine (effet richesse) :
       // 14 centimes par euro d'actifs liquides, 2,2 centimes par euro d'actifs financiers illiquides, 1,3 centime par euro d'immobilier
-      consommation: { liquide: 0.14, illiquide: 0.02, src: 'chauvin_muellbauer' },
-      partLiquide: { valeur: 20000, statut: 'hypothese', note: 'montant de patrimoine supposé liquide (livrets, comptes) ; au-delà, taux moyen de l\'immobilier et des actifs financiers illiquides' }
+      consommation: { liquide: 0.14, illiquide: 0.022, immobilier: 0.013, src: 'chauvin_muellbauer' }
     },
 
     mobilite: {
@@ -158,7 +171,7 @@
     },
 
     // Paramètres internes réglés par calibrate.js (ne pas modifier à la main)
-    ajuste: {"gompertzA":{"M":0.00003532,"F":0.00002194},"classeMult":{"M":[1.24,1,0.807],"F":[1.14,1,0.879]},"fecondite":{"15-24":0.127,"25-29":0.174,"30-34":0.218,"35-39":0.15,"40-50":0.0287},"rencontre":0.00502,"separation":0.00227}
+    ajuste: {"gompertzA":{"M":0.00003453,"F":0.00002145},"classeMult":{"M":[1.24,1,0.807],"F":[1.14,1,0.879]},"fecondite":{"15-24":0.123,"25-29":0.182,"30-34":0.221,"35-39":0.167,"40-50":0.0241},"rencontre":0.00553,"separation":0.00244}
   };
 
   root.CAL = CAL;
