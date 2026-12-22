@@ -76,6 +76,19 @@
   const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
   // Rendement réel du patrimoine, croissant avec sa taille (Jordà 2019, Fagereng 2020)
   const wealthReturn = w => { const R = CAL.patrimoine.rendement; if (w <= 0) return 0; const k = clamp(Math.log10(w / R.seuilBas) / Math.log10(R.seuilHaut / R.seuilBas), 0, 1); return R.bas + (R.haut - R.bas) * k; };
+  // Flux annuel net du patrimoine : rendement après impôt (PFU), moins IFI, moins dépense prélevée sur le patrimoine
+  const bareme = (x, tr) => { let t = 0; for (let i = 0; i < tr.length; i++) { const lo = tr[i][0], hi = i + 1 < tr.length ? tr[i + 1][0] : Infinity; if (x > lo) t += (Math.min(x, hi) - lo) * tr[i][1]; } return t; };
+  function wealthFlows(S, p) {
+    const w = p.wealth, PT = CAL.patrimoine;
+    if (w <= 0) return 0;
+    const gross = w * wealthReturn(w);
+    const tax = gross * PT.impotRevenusCapital.valeur + (w >= PT.ifi.seuil ? bareme(w, PT.ifi.tranches) : 0);
+    const liq = Math.min(w, PT.partLiquide.valeur);
+    const spend = liq * PT.consommation.liquide + (w - liq) * PT.consommation.illiquide;
+    if (S.obs) { S.obs.impots = (S.obs.impots || 0) + tax / 12; }
+    S.totals.impots = (S.totals.impots || 0) + tax / 12;
+    return gross - tax - spend;
+  }
   const healthCap = age => Math.max(0.2, 1 - age / 140);
   // Risque annuel de décès (Gompertz) par sexe et classe
   const hazard = (sex, cls, age) => A.gompertzA[sex] * Math.exp(CAL.mortalite.gompertzB.valeur * age) * A.classeMult[sex][cls];
@@ -432,7 +445,7 @@
     if (p.statut !== 'enfant') {
       const kids = p.children.filter(id => { const c = S.byId.get(id); return c && c.alive && ageOf(S, c) < 18; }).length;
       const cost = (p.partner ? 750 : 1000) + kids * 220 + [0, 250, 900][p.cls];
-      p.wealth += income - cost + p.wealth * wealthReturn(p.wealth) / 12;
+      p.wealth += income - cost + wealthFlows(S, p) / 12;
       if (p.job) p.exp = (p.exp || 0) + 1 / 12;
     }
 
@@ -518,7 +531,14 @@
     }
     const heirs = p.children.map(id => S.byId.get(id)).filter(c => c && c.alive);
     const share = Math.max(0, p.wealth) * (p.partner ? 0.4 : 1) / Math.max(1, heirs.length);
-    if (heirs.length) for (const c of heirs) { c.wealth += share; if (share > 5000) ev(S, c, 'Hérite de ' + Math.round(share) + ' €.'); }
+    // Droits de succession en ligne directe (le conjoint est exonéré)
+    const SU = CAL.patrimoine.succession;
+    const droits = bareme(Math.max(0, share - SU.abattementEnfant), SU.tranches);
+    if (heirs.length) for (const c of heirs) {
+      c.wealth += share - droits;
+      S.totals.impots = (S.totals.impots || 0) + droits;
+      if (share > 5000) ev(S, c, 'Hérite de ' + Math.round(share - droits) + ' €' + (droits > 0 ? ' (après ' + Math.round(droits) + ' € de droits de succession)' : '') + '.');
+    }
     p.partner = null;
   }
 

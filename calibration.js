@@ -39,6 +39,10 @@
     bonnet_2022: { titre: 'Bonnet, Thuilliez, d\'Albis (2022), mortalité grippale en France depuis 1950 (pics de 1957 et 1969), Demographic Research', url: 'https://www.demographic-research.org/volumes/vol47/19' },
     insee_pib_2020: { titre: 'INSEE, Évolution du PIB, données annuelles (2020 : -7,9 %)', url: 'https://www.insee.fr/fr/statistiques/2830613' },
     evs_cnrs: { titre: 'CNRS Le journal (2019), enquête European Values Study 1981-2018 : indice de libéralisme des mœurs de 4,3 à 6,4 sur 10', url: 'https://news.cnrs.fr/node/1465' },
+    sp_succession: { titre: 'Service-public.fr, droits de succession selon le lien avec le défunt (abattement de 100 000 € par enfant, barème de 5 % à 45 %)', url: 'https://www.service-public.gouv.fr/particuliers/vosdroits/F35794' },
+    ipp_ifi: { titre: 'Institut des politiques publiques, barème de l\'impôt sur la fortune immobilière depuis 2018', url: 'https://baremes.ipp.eu/parameters/taxation-du-capital/taxation_capital.impot_fortune_immobiliere_ifi_partir_2018.bareme/table/' },
+    bercy_pfu: { titre: 'economie.gouv.fr, prélèvement forfaitaire unique (31,4 % depuis 2026)', url: 'https://www.economie.gouv.fr/particuliers/impots-et-fiscalite/gerer-mes-autres-impots-et-taxes/comment-fonctionne-le-prelevement-forfaitaire-unique-pfu' },
+    chauvin_muellbauer: { titre: 'Chauvin et Muellbauer (2018), Consommation des ménages et effets de richesse en France, Économie et Statistique n°500-502', url: 'https://www.insee.fr/fr/statistiques/fichier/3622027/500-501-502_Chauvin-Muellbauer_FR.pdf' },
     insee_recession_2009: { titre: 'INSEE Première n°1294, Comptes de la Nation 2009 (reculs du PIB : 1975 -1,0 %, 1993 -0,9 %, 2009 -2,6 %)', url: 'https://www.insee.fr/fr/statistiques/1281253' }
   };
 
@@ -119,7 +123,15 @@
       medianBrut: { valeur: 163100, src: 'insee_patrimoine' },
       // Rendement réel annuel selon le niveau de patrimoine : épargne sûre en bas, logement et actions en haut,
       // avec un écart d'environ 5 points entre petits et gros patrimoines
-      rendement: { bas: 0.01, haut: 0.06, seuilBas: 10000, seuilHaut: 1000000, src: 'jorda_2019', src2: 'fagereng_2020' }
+      rendement: { bas: 0.01, haut: 0.06, seuilBas: 10000, seuilHaut: 1000000, src: 'jorda_2019', src2: 'fagereng_2020' },
+      // Fiscalité du patrimoine
+      impotRevenusCapital: { valeur: 0.314, src: 'bercy_pfu', note: 'appliqué à tous les revenus du patrimoine, y compris immobiliers (simplification)' },
+      ifi: { seuil: 1300000, tranches: [[800000, 0.005], [1300000, 0.007], [2570000, 0.01], [5000000, 0.0125], [10000000, 0.015]], src: 'ipp_ifi', note: 'l\'IFI ne vise que l\'immobilier ; le modèle ne distingue pas encore les actifs et l\'applique à tout le patrimoine' },
+      succession: { abattementEnfant: 100000, tranches: [[0, 0.05], [8072, 0.10], [12109, 0.15], [15932, 0.20], [552324, 0.30], [902838, 0.40], [1805677, 0.45]], conjointExonere: true, src: 'sp_succession' },
+      // Dépense prélevée chaque année sur le patrimoine (effet richesse) :
+      // 14 centimes par euro d'actifs liquides, 2,2 centimes par euro d'actifs financiers illiquides, 1,3 centime par euro d'immobilier
+      consommation: { liquide: 0.14, illiquide: 0.02, src: 'chauvin_muellbauer' },
+      partLiquide: { valeur: 20000, statut: 'hypothese', note: 'montant de patrimoine supposé liquide (livrets, comptes) ; au-delà, taux moyen de l\'immobilier et des actifs financiers illiquides' }
     },
 
     mobilite: {
@@ -146,7 +158,7 @@
     },
 
     // Paramètres internes réglés par calibrate.js (ne pas modifier à la main)
-    ajuste: {"gompertzA":{"M":0.0000353,"F":0.00002193},"classeMult":{"M":[1.24,1,0.807],"F":[1.14,1,0.879]},"fecondite":{"15-24":0.116,"25-29":0.172,"30-34":0.223,"35-39":0.16,"40-50":0.0234},"rencontre":0.00531,"separation":0.00223}
+    ajuste: {"gompertzA":{"M":0.00003532,"F":0.00002194},"classeMult":{"M":[1.24,1,0.807],"F":[1.14,1,0.879]},"fecondite":{"15-24":0.127,"25-29":0.174,"30-34":0.218,"35-39":0.15,"40-50":0.0287},"rencontre":0.00502,"separation":0.00227}
   };
 
   root.CAL = CAL;
