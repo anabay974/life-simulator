@@ -1,41 +1,42 @@
 # Calibration du simulateur
 
-Généré par `node calibrate.js` le 2026-12-22. Mesures finales sur 24 villes de 400 habitants, 40 ans simulés après 25 ans de mise en route.
+Généré par `node calibrate.js` le 2026-12-23. Mesures finales sur 24 villes de 400 habitants, 40 ans simulés après 25 ans de mise en route.
 
 - **calé** : le moteur a un paramètre interne ajusté automatiquement pour atteindre la cible.
 - **contrôle** : la valeur découle des règles du modèle ; l'écart avec la cible montre ce qui reste à améliorer.
 
 | Indicateur | Réel (étude) | Simulé | Type | Source |
 |---|---|---|---|---|
-| Espérance de vie hommes | 80,0 ans | 80,0 ans | calé | [INSEE, Bilan démographique 2023, espérance de vie et mortalité](https://www.insee.fr/fr/statistiques/7746166) |
-| Espérance de vie femmes | 85,7 ans | 85,7 ans | calé | [INSEE, Bilan démographique 2023, espérance de vie et mortalité](https://www.insee.fr/fr/statistiques/7746166) |
+| Espérance de vie hommes | 80,0 ans | 80,1 ans | calé | [INSEE, Bilan démographique 2023, espérance de vie et mortalité](https://www.insee.fr/fr/statistiques/7746166) |
+| Espérance de vie femmes | 85,7 ans | 85,8 ans | calé | [INSEE, Bilan démographique 2023, espérance de vie et mortalité](https://www.insee.fr/fr/statistiques/7746166) |
 | Écart cadres-ouvriers (h / f) | 5 / 3 ans | 5 / 3 ans (par construction) | calé | [INSEE, Tables de mortalité par catégorie sociale et par diplôme, 2020-2022](https://www.insee.fr/fr/statistiques/8208818) |
-| Fécondité 15-24 ans (naissances / 100 femmes) | 1,9 | 1,8 | calé | [INSEE Première n°2033, Bilan démographique 2024 (fécondité par âge)](https://insee.fr/fr/statistiques/8327319) |
-| Fécondité 25-29 ans (naissances / 100 femmes) | 8,8 | 8,6 | calé | [INSEE Première n°2033, Bilan démographique 2024 (fécondité par âge)](https://insee.fr/fr/statistiques/8327319) |
-| Fécondité 30-34 ans (naissances / 100 femmes) | 11,1 | 10,8 | calé | [INSEE Première n°2033, Bilan démographique 2024 (fécondité par âge)](https://insee.fr/fr/statistiques/8327319) |
+| Fécondité 15-24 ans (naissances / 100 femmes) | 1,9 | 2,2 | calé | [INSEE Première n°2033, Bilan démographique 2024 (fécondité par âge)](https://insee.fr/fr/statistiques/8327319) |
+| Fécondité 25-29 ans (naissances / 100 femmes) | 8,8 | 8,9 | calé | [INSEE Première n°2033, Bilan démographique 2024 (fécondité par âge)](https://insee.fr/fr/statistiques/8327319) |
+| Fécondité 30-34 ans (naissances / 100 femmes) | 11,1 | 12,0 | calé | [INSEE Première n°2033, Bilan démographique 2024 (fécondité par âge)](https://insee.fr/fr/statistiques/8327319) |
 | Fécondité 35-39 ans (naissances / 100 femmes) | 6,7 | 6,9 | calé | [INSEE Première n°2033, Bilan démographique 2024 (fécondité par âge)](https://insee.fr/fr/statistiques/8327319) |
-| Fécondité 40-50 ans (naissances / 100 femmes) | 1,0 | 1,0 | calé | [INSEE Première n°2033, Bilan démographique 2024 (fécondité par âge)](https://insee.fr/fr/statistiques/8327319) |
-| Indicateur conjoncturel de fécondité | 1,62 | 1,59 | contrôle | [INSEE Première n°2033, Bilan démographique 2024 (fécondité par âge)](https://insee.fr/fr/statistiques/8327319) |
-| Femmes en couple à 20 ans | 11,6 % | 12,2 % | contrôle | [INSEE Première, Vivre en couple selon l'âge (2019)](https://www.insee.fr/fr/statistiques/6799089) |
-| Femmes en couple à 35 ans | 72,5 % | 71,8 % | calé | [INSEE Première, Vivre en couple selon l'âge (2019)](https://www.insee.fr/fr/statistiques/6799089) |
-| Femmes en couple à 60 ans | 64,4 % | 70,7 % | contrôle | [INSEE Première, Vivre en couple selon l'âge (2019)](https://www.insee.fr/fr/statistiques/6799089) |
-| Femmes en couple à 80 ans | 40,3 % | 46,7 % | contrôle | [INSEE Première, Vivre en couple selon l'âge (2019)](https://www.insee.fr/fr/statistiques/6799089) |
-| Divorces pour 100 mariages | 44 | 44 | calé | [INSEE Première n°1599, Divorces en 2014](https://insee.fr/fr/statistiques/2121566) |
-| Âge moyen au mariage (f / h) | 37,5 / 39,8 ans | 45,5 / 45,2 ans | contrôle | [INSEE, Âge moyen des mariés selon le sexe (2025)](https://www.insee.fr/fr/statistiques/2381500) |
-| Couples formés dans l'entourage | 52 % | 59,0 % | contrôle | [Bozon et Rault, Population 2012, lieux de rencontre du premier conjoint (INED)](https://www.ined.fr/fichier/s_rubrique/177/publi_pdf1_population_fr_2012.3_lieux.de_rencontre_couple.fr.pdf) |
-| Couples de même classe (3 classes) | 38,5 % (5 groupes) | 59,0 % | contrôle | [INSEE, France portrait social 2023, homogamie sociale](https://www.insee.fr/fr/statistiques/7666901) |
-| Accès au supérieur, origine populaire | 39 % | 42,9 % | contrôle | [DEPP, L'état de l'École, Le niveau d'études selon le milieu social (2007)](https://cache.media.education.gouv.fr/file/etat19/78/9/11.Le_niveau_d_etudes_selon_le_milieu_social_129789.pdf) |
-| Accès au supérieur, origine moyenne | 61 % (déduit) | 64,2 % | contrôle | [INSEE, France portrait social 2018, diplômés du supérieur selon la profession du père (FQP 2014-2015)](https://insee.fr/fr/statistiques/fichier/3646143/FPORSOC18n5_F5.5.pdf) |
-| Accès au supérieur, origine aisée | 80 % (déduit) | 82,9 % | contrôle | [Céreq Bref n°452 (2024), Génération 2017, diplôme selon l'origine sociale](https://www.cereq.fr/sites/default/files/2024-11/C%C3%A9req%20Bref%20452.pdf) |
-| Bac+5, origine populaire / aisée | 11 % / 55 % | 10,2 % / 51,7 % | contrôle | [Céreq Bref n°452 (2024), Génération 2017, diplôme selon l'origine sociale](https://www.cereq.fr/sites/default/files/2024-11/C%C3%A9req%20Bref%20452.pdf) |
+| Fécondité 40-50 ans (naissances / 100 femmes) | 1,0 | 1,1 | calé | [INSEE Première n°2033, Bilan démographique 2024 (fécondité par âge)](https://insee.fr/fr/statistiques/8327319) |
+| Indicateur conjoncturel de fécondité | 1,62 | 1,71 | contrôle | [INSEE Première n°2033, Bilan démographique 2024 (fécondité par âge)](https://insee.fr/fr/statistiques/8327319) |
+| Femmes en couple à 20 ans | 11,6 % | 14,3 % | contrôle | [INSEE Première, Vivre en couple selon l'âge (2019)](https://www.insee.fr/fr/statistiques/6799089) |
+| Femmes en couple à 35 ans | 72,5 % | 74,6 % | calé | [INSEE Première, Vivre en couple selon l'âge (2019)](https://www.insee.fr/fr/statistiques/6799089) |
+| Femmes en couple à 60 ans | 64,4 % | 71,3 % | contrôle | [INSEE Première, Vivre en couple selon l'âge (2019)](https://www.insee.fr/fr/statistiques/6799089) |
+| Femmes en couple à 80 ans | 40,3 % | 48,7 % | contrôle | [INSEE Première, Vivre en couple selon l'âge (2019)](https://www.insee.fr/fr/statistiques/6799089) |
+| Divorces pour 100 mariages | 44 | 42 | calé | [INSEE Première n°1599, Divorces en 2014](https://insee.fr/fr/statistiques/2121566) |
+| Âge moyen au mariage (f / h) | 37,5 / 39,8 ans | 44,8 / 44,4 ans | contrôle | [INSEE, Âge moyen des mariés selon le sexe (2025)](https://www.insee.fr/fr/statistiques/2381500) |
+| Couples formés dans l'entourage | 52 % | 57,3 % | contrôle | [Bozon et Rault, Population 2012, lieux de rencontre du premier conjoint (INED)](https://www.ined.fr/fichier/s_rubrique/177/publi_pdf1_population_fr_2012.3_lieux.de_rencontre_couple.fr.pdf) |
+| Couples de même classe (3 classes) | 38,5 % (5 groupes) | 58,1 % | contrôle | [INSEE, France portrait social 2023, homogamie sociale](https://www.insee.fr/fr/statistiques/7666901) |
+| Accès au supérieur, origine populaire | 39 % | 41,2 % | contrôle | [DEPP, L'état de l'École, Le niveau d'études selon le milieu social (2007)](https://cache.media.education.gouv.fr/file/etat19/78/9/11.Le_niveau_d_etudes_selon_le_milieu_social_129789.pdf) |
+| Accès au supérieur, origine moyenne | 61 % (déduit) | 63,1 % | contrôle | [INSEE, France portrait social 2018, diplômés du supérieur selon la profession du père (FQP 2014-2015)](https://insee.fr/fr/statistiques/fichier/3646143/FPORSOC18n5_F5.5.pdf) |
+| Accès au supérieur, origine aisée | 80 % (déduit) | 83,2 % | contrôle | [Céreq Bref n°452 (2024), Génération 2017, diplôme selon l'origine sociale](https://www.cereq.fr/sites/default/files/2024-11/C%C3%A9req%20Bref%20452.pdf) |
+| Bac+5, origine populaire / aisée | 11 % / 55 % | 12,2 % / 60,4 % | contrôle | [Céreq Bref n°452 (2024), Génération 2017, diplôme selon l'origine sociale](https://www.cereq.fr/sites/default/files/2024-11/C%C3%A9req%20Bref%20452.pdf) |
 | Chômage sans diplôme | 13,3 % | 10,5 % | contrôle | [INSEE, Inégalités face au chômage, enquête Emploi 2023](https://www.insee.fr/fr/statistiques/7767057) |
-| Chômage niveau bac | 8,5 % | 7,1 % | contrôle | [INSEE, Inégalités face au chômage, enquête Emploi 2023](https://www.insee.fr/fr/statistiques/7767057) |
-| Chômage supérieur court / long | 5,0 % / 3,7 % | 4,4 % / 5,1 % | contrôle | [INSEE, Inégalités face au chômage, enquête Emploi 2023](https://www.insee.fr/fr/statistiques/7767057) |
-| Emplois trouvés par relations | 24,7 % | 22,0 % | contrôle | [INSEE, Comment recherche-t-on un emploi ? (enquête Emploi 2016)](https://insee.fr/fr/statistiques/2901587) |
-| Gini du patrimoine | 0,637 | 0,54 | contrôle | [INSEE Focus, 10 % des ménages détiennent près de la moitié du patrimoine (2018)](https://www.insee.fr/fr/statistiques/4265758) |
-| Part du patrimoine des 10 % les plus dotés | 46 % | 35,9 % | contrôle | [INSEE Focus, 10 % des ménages détiennent près de la moitié du patrimoine (2018)](https://www.insee.fr/fr/statistiques/4265758) |
-| Propriétaires de leur logement | 57,7 % des ménages | 76,9 % des adultes | contrôle | [SDES, Chiffres clés du logement : 57,7 % des ménages propriétaires de leur résidence principale (2021)](https://www.statistiques.developpement-durable.gouv.fr/edition-numerique/chiffres-cles-du-logement/7-proprietaires-occupants.php) |
-| Adultes dans une autre classe que leur origine | 65 % (6 groupes) | 45,2 % | contrôle | [INSEE Première n°2006 (2024), mobilité sociale, enquêtes Emploi 2019-2020](https://www.insee.fr/fr/statistiques/8229690) |
+| Chômage niveau bac | 8,5 % | 8,7 % | contrôle | [INSEE, Inégalités face au chômage, enquête Emploi 2023](https://www.insee.fr/fr/statistiques/7767057) |
+| Chômage supérieur court / long | 5,0 % / 3,7 % | 6,3 % / 4,0 % | contrôle | [INSEE, Inégalités face au chômage, enquête Emploi 2023](https://www.insee.fr/fr/statistiques/7767057) |
+| Emplois trouvés par relations | 24,7 % | 22,1 % | contrôle | [INSEE, Comment recherche-t-on un emploi ? (enquête Emploi 2016)](https://insee.fr/fr/statistiques/2901587) |
+| Gini du patrimoine des ménages | 0,637 | 0,58 | contrôle | [INSEE Focus, 10 % des ménages détiennent près de la moitié du patrimoine (2018)](https://www.insee.fr/fr/statistiques/4265758) |
+| Part du patrimoine des 10 % des ménages les plus dotés | 46 % | 40,4 % (46 % au départ) | contrôle | [INSEE Focus, 10 % des ménages détiennent près de la moitié du patrimoine (2018)](https://www.insee.fr/fr/statistiques/4265758) |
+| Ménages propriétaires de leur logement | 57,7 % | 57,8 % | calé | [SDES, Chiffres clés du logement : 57,7 % des ménages propriétaires de leur résidence principale (2021)](https://www.statistiques.developpement-durable.gouv.fr/edition-numerique/chiffres-cles-du-logement/7-proprietaires-occupants.php) |
+| Propriétaires qui remboursent un crédit | 34,7 % | 38,5 % | contrôle | [INSEE, Propriétaires – Locataires (2019) : 37,7 % propriétaires sans emprunt, 20,0 % accédants, 22,9 % locataires du privé, 17,0 % du parc social](https://www.insee.fr/fr/statistiques/4277733) |
+| Adultes dans une autre classe que leur origine | 65 % (6 groupes) | 45,0 % | contrôle | [INSEE Première n°2006 (2024), mobilité sociale, enquêtes Emploi 2019-2020](https://www.insee.fr/fr/statistiques/8229690) |
 
 ## Effets tirés d'études et appliqués directement
 
@@ -47,6 +48,10 @@ Généré par `node calibrate.js` le 2026-12-22. Mesures finales sur 24 villes d
 - Récessions : 4 années de recul du PIB depuis 1950 (1975, 1993, 2009, 2020).
 - Rendement réel du patrimoine : de 1 % pour l'épargne modeste à 6 % pour les gros patrimoines (Jordà et al. 2019 ; Fagereng et al. 2020).
 - Patrimoine en quatre comptes par habitant (épargne disponible, logement, placements, biens professionnels), dont la composition suit celle observée par l'INSEE selon le niveau de patrimoine. Rendements réels : épargne 1,0 % (exonérée), logement 1 % de plus-value (le loyer évité est consommé), placements 4,7 %, biens professionnels 6,9 % (Jordà et al.).
+- Talent d'investisseur : chaque habitant a un écart de rendement durable sur ses placements et biens professionnels, tiré avec un écart-type d'environ 2 points (les 5 points mesurés sur tous les individus, pondérés par le patrimoine détenu) ; un enfant hérite de 10 % de l'écart moyen de ses parents (Fagereng et al. 2020).
+- Budget : chacun épargne une part de son revenu qui monte avec le niveau de vie du ménage, de 2,7 % pour les 20 % les plus modestes à 28,4 % pour les 20 % les plus aisés (INSEE, 2017) ; le niveau de vie suit l'échelle d'unités de consommation de l'INSEE.
+- Logement : les locataires consacrent 23,1 % (parc social, classe populaire) ou 26,5 % (parc privé) de leur revenu au loyer (SDES, 2020). Pour acheter, un ménage doit avoir un emploi et un apport qui couvre au moins 7,5 % de frais de notaire ; il emprunte au taux moyen de 3,37 % sur 22 ans et 8 mois, avec une mensualité limitée à 35 % de son revenu (Banque de France 2026, HCSF). Pendant le crédit, le loyer évité sert à rembourser. Au décès, l'assurance emprunteur solde le crédit et le conjoint garde le logement.
+- Patrimoine de départ : sa dispersion est réglée pour que la ville commence avec 46 % du patrimoine détenu par les 10 % des ménages les plus dotés ; l'évolution ensuite découle des règles du modèle.
 - Fiscalité : prélèvement forfaitaire unique de 31,4 % sur les placements et biens professionnels, impôt sur la fortune immobilière sur le seul logement au-delà de 1,3 million d'euros, droits de succession en ligne directe (abattement de 100 000 € par enfant, barème de 5 % à 45 %, conjoint exonéré).
 - Dépense prélevée sur le patrimoine (effet richesse, Chauvin et Muellbauer 2018) : 14 % par an de l'épargne disponible, 2,2 % des placements, 1,3 % du logement.
 - Durée moyenne du chômage : 328 jours (France Travail, 2023). Âge moyen de départ à la retraite : 62 ans et 8 mois (DREES, 2023).
@@ -91,6 +96,13 @@ Généré par `node calibrate.js` le 2026-12-22. Mesures finales sur 24 villes d
 - [Service-public.fr, Livret A : taux de 1,7 %, plafond de 22 950 €, intérêts exonérés d'impôt et de prélèvements sociaux](https://www.service-public.gouv.fr/particuliers/vosdroits/F2365)
 - [Jordà et al. (2019), The Rate of Return on Everything, 1870-2015, document NBER w24112 (rendements réels moyens : logement 7,06 %, actions 6,88 %, obligations 2,53 %, bons du Trésor 1,03 % ; plus-values immobilières réelles ≈ 1 % par an)](https://www.nber.org/papers/w24112.pdf)
 - [SDES, Chiffres clés du logement : 57,7 % des ménages propriétaires de leur résidence principale (2021)](https://www.statistiques.developpement-durable.gouv.fr/edition-numerique/chiffres-cles-du-logement/7-proprietaires-occupants.php)
+- [Banque de France, Panorama des prêts à l'habitat des ménages (octobre 2026) : taux moyen 3,37 %, durée moyenne 22 ans et 8 mois, emprunt moyen ≈ 200 000 €, apport moyen ≈ 40 000 €](https://www.banque-france.fr/system/files/2026-12/Panorama_prets_immobiliers_menages_octobre_2026.pdf)
+- [Haut Conseil de stabilité financière, norme contraignante depuis le 1er janvier 2022 : taux d'effort maximal de 35 % (assurance comprise), durée maximale de 25 ans](https://www.lafinancepourtous.com/2021/09/15/credit-immobilier-des-regles-plus-contraignantes/)
+- [SDES, Le poids des dépenses de logement dans le revenu des locataires en 2020 (taux d'effort net : 26,5 % parc privé, 23,1 % parc social)](https://www.statistiques.developpement-durable.gouv.fr/le-poids-des-depenses-de-logement-dans-le-revenu-des-locataires-en-2020?list-actu=true)
+- [INSEE, Propriétaires – Locataires (2019) : 37,7 % propriétaires sans emprunt, 20,0 % accédants, 22,9 % locataires du privé, 17,0 % du parc social](https://www.insee.fr/fr/statistiques/4277733)
+- [PAP, Les frais de notaire dans l'ancien : 7 à 8 % du prix de vente](https://www.pap.fr/acheteur/frais-notaire/les-frais-de-notaire/a1307)
+- [INSEE Première n°1815 (2020), Plus d'épargne chez les plus aisés : taux d'épargne 2,7 % pour les 20 % les plus modestes, 28,4 % pour les 20 % les plus aisés, 15,9 % en moyenne (2017)](https://www.insee.fr/fr/statistiques/fichier/version-html/4764600/ip1815.pdf)
+- [INSEE, Unité de consommation (échelle de l'OCDE modifiée : 1 ; 0,5 par personne de 14 ans ou plus ; 0,3 par enfant)](https://www.insee.fr/fr/metadonnees/definition/c1802)
 - [INSEE Première n°1294, Comptes de la Nation 2009 (reculs du PIB : 1975 -1,0 %, 1993 -0,9 %, 2009 -2,6 %)](https://www.insee.fr/fr/statistiques/1281253)
 
 ## Paramètres encore non sourcés

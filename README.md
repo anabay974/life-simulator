@@ -28,7 +28,7 @@ Aucune installation : ouvrir `index.html` dans un navigateur (ou servir le dossi
 
 ## Calibration
 
-Le moteur n'utilise plus de coefficients choisis à la main pour ses décisions principales. Les cibles viennent de l'INSEE, de la DEPP, du Céreq, de l'INED et de méta-analyses (Holt-Lunstad 2010 sur les liens sociaux et la mortalité, Roberts et al. 2007 sur la personnalité). Voir `CALIBRATION.md` pour le détail et la liste des paramètres encore non sourcés.
+Le moteur n'utilise plus de coefficients choisis à la main pour ses décisions principales. Les cibles viennent de l'INSEE, de la DEPP, du Céreq, de l'INED et de méta-analyses (Holt-Lunstad 2010 sur les liens sociaux et la mortalité, Roberts et al. 2007 sur la personnalité). L'économie des ménages suit aussi des données publiées : taux d'épargne par niveau de vie (INSEE), loyers (SDES), crédit immobilier (Banque de France, HCSF), rendements du patrimoine et leur hétérogénéité durable (Jordà et al. 2019, Fagereng et al. 2020), fiscalité du patrimoine. Voir `CALIBRATION.md` pour le détail et la liste des paramètres encore non sourcés.
 
 ## Temps réel vs accéléré
 

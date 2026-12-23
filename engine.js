@@ -88,23 +88,33 @@
   }
   // Comptes de chaque habitant : épargne disponible (ep), logement (im), placements financiers (pl), biens professionnels (pro)
   function initParts(w) {
-    if (w <= 0) return { ep: w, im: 0, pl: 0, pro: 0 };
+    if (w <= 0) return { ep: w, im: 0, pl: 0, pro: 0, dette: 0, mens: 0 };
     const [fin, imm, pro] = targetMix(w), plaf = CAL.patrimoine.actifs.epargne.plafond;
     const finW = w * fin, ep = Math.min(finW, plaf);
-    return { ep, im: imm > 0.3 ? w * imm : 0, pl: finW - ep + (imm > 0.3 ? 0 : w * imm), pro: w * pro };
+    return { ep, im: imm > 0.3 ? w * imm : 0, pl: finW - ep + (imm > 0.3 ? 0 : w * imm), pro: w * pro, dette: 0, mens: 0 };
   }
-  const partsSum = P => P.ep + P.im + P.pl + P.pro;
+  const partsSum = P => P.ep + P.im + P.pl + P.pro - (P.dette || 0);
+  const partsOf = p => p.parts || (p.parts = initParts(p.wealth));
+  // Mensualité constante d'un prêt et capital empruntable pour une mensualité donnée
+  const annuite = (L, t, n) => L * (t / 12) / (1 - Math.pow(1 + t / 12, -n));
+  const capital = (m, t, n) => m * (1 - Math.pow(1 + t / 12, -n)) / (t / 12);
 
   // Un mois de patrimoine : épargne du mois, rendement de chaque type de bien, impôts, dépense prélevée sur le patrimoine
   function wealthMonth(S, p, net) {
     const PT = CAL.patrimoine, AC = PT.actifs, CO = PT.consommation;
-    const P = p.parts || (p.parts = initParts(p.wealth));
+    const P = partsOf(p);
     P.ep += p.wealth - partsSum(P); // héritage, loto, cambriolage… arrivent sur l'épargne
     P.ep += net;
     const gEp = Math.max(0, P.ep) * AC.epargne.reel / 12;             // épargne réglementée : exonérée
     const gIm = P.im * AC.immobilier.plusValue / 12;                   // résidence principale : non imposée
-    const gPl = P.pl * AC.placements.reel / 12, gPro = P.pro * AC.professionnel.reel / 12;
-    const tCap = (gPl + gPro) * PT.impotRevenusCapital.valeur;         // prélèvement forfaitaire unique
+    const talent = (p.rt || 0) * PT.talentRendement.ecartType;          // écart durable de rendement (Fagereng et al.)
+    const gPl = P.pl * (AC.placements.reel + talent) / 12, gPro = P.pro * (AC.professionnel.reel + talent) / 12;
+    const tCap = Math.max(0, gPl + gPro) * PT.impotRevenusCapital.valeur; // prélèvement forfaitaire unique
+    if (P.dette > 0) {                                                  // remboursement du crédit immobilier
+      const it = P.dette * CAL.logement.credit.taux / 12, pay = Math.min(P.mens, P.dette + it);
+      P.ep -= pay; P.dette -= pay - it;
+      if (P.dette < 1) { P.dette = 0; P.mens = 0; ev(S, p, 'A fini de rembourser son crédit immobilier.'); }
+    }
     const ifi = P.im >= PT.ifi.seuil ? bareme(P.im, PT.ifi.tranches) / 12 : 0; // IFI : immobilier seulement
     const spend = (Math.max(0, P.ep) * CO.liquide + (P.pl + P.pro) * CO.illiquide + P.im * CO.immobilier) / 12;
     P.ep += gEp - spend - ifi - tCap; P.im += gIm; P.pl += gPl; P.pro += gPro;
@@ -114,24 +124,60 @@
     S.totals.impots = (S.totals.impots || 0) + tax;
     p.wealth = partsSum(P);
   }
+  // Achat du logement : apport (épargne et placements) qui couvre au moins les frais de notaire,
+  // emprunt limité par un taux d'effort de 35 % du revenu du ménage (norme HCSF), aux taux et durée moyens actuels.
+  function tryBuy(S, p, P, w, imm) {
+    const L = CAL.logement, q = p.partner ? S.byId.get(p.partner) : null;
+    if (!p.job || (q && q.parts && q.parts.im > 0)) return;
+    if (S.r() >= A.achat) return; // envie et occasion d'acheter cette année (paramètre calé sur le taux de propriétaires)
+    const revenu = p.salaire + (q && q.job ? q.salaire : 0);
+    const t = L.credit.taux, n = L.credit.dureeMois, f = L.fraisNotaire.valeur;
+    const apport = Math.max(0, P.ep) + Math.max(0, P.pl);
+    const maxEmprunt = capital(L.tauxEffortMax.valeur * revenu, t, n);
+    if (apport < f * maxEmprunt && apport < f * L.prixMoyen.valeur) return; // apport insuffisant pour les frais
+    const prixMax = (apport + maxEmprunt) / (1 + f);
+    const prix = Math.min(prixMax, Math.max(L.prixMoyen.valeur, w * imm));
+    if (apport < f * prix) return;
+    const emprunt = Math.max(0, prix * (1 + f) - apport), cash = prix * (1 + f) - emprunt;
+    const fromEp = Math.min(Math.max(0, P.ep), cash); P.ep -= fromEp; P.pl -= cash - fromEp;
+    P.im = prix; P.dette = emprunt; P.mens = emprunt > 0 ? annuite(emprunt, t, n) : 0;
+    p.wealth = partsSum(P);
+    ev(S, p, 'Achète son logement (' + Math.round(prix).toLocaleString('fr-FR') + ' €' + (emprunt > 0 ? ', emprunt de ' + Math.round(emprunt).toLocaleString('fr-FR') + ' € remboursé ' + Math.round(P.mens) + ' €/mois' : ', sans crédit') + ').');
+  }
   // Une fois par an, chacun se rapproche de la composition typique de son niveau de patrimoine
   function rebalance(S, p) {
     const P = p.parts; if (!P) return;
     const w = partsSum(P); if (w <= 0) return;
     const [, imm, pro] = targetMix(w), plaf = CAL.patrimoine.actifs.epargne.plafond;
-    if (P.im === 0) {
-      if (imm < 0.3) return;
-      // premier achat : un logement entier, payé avec l'épargne et les placements
-      const buy = Math.min(w * imm, P.ep + P.pl);
-      if (buy <= 0) return;
-      const fromEp = Math.min(Math.max(0, P.ep), buy); P.ep -= fromEp; P.pl -= buy - fromEp; P.im = buy;
-      ev(S, p, 'Devient propriétaire de son logement (' + Math.round(buy) + ' €).');
-      return;
-    }
+    if (P.im === 0) { tryBuy(S, p, P, w, imm); return; }
+    if (P.dette > 0) return; // pas de revente partielle tant que le crédit court
     const k = 0.3;
     P.im += (w * imm - P.im) * k; P.pro += (w * pro - P.pro) * k;
     const finW = w - P.im - P.pro;
     P.ep = Math.min(finW, plaf); P.pl = finW - P.ep;
+  }
+
+  // Revenu mensuel propre (salaire, allocation chômage, pension, aide des parents pour les étudiants)
+  function incomeOf(p) {
+    if (p.statut === 'actif') return p.job ? p.salaire : 650;
+    if (p.statut === 'retraité') return p.salaire;
+    if (p.statut === 'étudiant') return 400 + (p.clsOrig === 2 ? 700 : p.clsOrig === 1 ? 250 : 0);
+    return 0;
+  }
+  // Niveau de vie : revenu du ménage par unité de consommation
+  function niveauDeVie(S, p) {
+    const UC = CAL.budget.uniteConsommation, q = p.partner ? S.byId.get(p.partner) : null;
+    let uc = 1 + (q ? UC.adulte : 0), hh = incomeOf(p) + (q ? incomeOf(q) : 0);
+    for (const id of p.children) { const c = S.byId.get(id); if (c && c.alive) { const a = ageOf(S, c); if (a < 18) uc += a < UC.ageEnfant ? UC.enfant : UC.adulte; } }
+    return hh / uc;
+  }
+  // Rang dans la distribution des niveaux de vie de la ville (mise à jour chaque année), puis taux d'épargne
+  function tauxEpargne(S, nv) {
+    if (!S.nvSorted) S.nvSorted = S.people.filter(x => x.alive && x.statut !== 'enfant').map(x => niveauDeVie(S, x)).sort((a, b) => a - b);
+    const arr = S.nvSorted; let lo = 0, hi = arr.length;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (arr[m] < nv) lo = m + 1; else hi = m; }
+    const rank = arr.length ? lo / arr.length : 0.5, T = CAL.budget.tauxEpargne;
+    return T.premierQuintile + (T.dernierQuintile - T.premierQuintile) * clamp((rank - 0.1) / 0.8, 0, 1);
   }
 
   const healthCap = age => Math.max(0.2, 1 - age / 140);
@@ -213,6 +259,7 @@
       // personnalité (inspirée du modèle des Big Five), stable au cours de la vie
       ouv: r(), cons: r(), extra: r(), nevr: r(), amb: r(),
       trad: clamp(o.trad ?? 0.5, 0, 1),
+      rt: o.rt ?? norm(S), // talent d'investisseur, en écarts-types
       ties: {}, partner: null, since: 0, married: false,
       parents: [], children: [], home: { x: o.home.x, y: o.home.y }, alive: true, death: null, cause: null, log: []
     };
@@ -229,7 +276,7 @@
     const r = S.r, age = ageOf(S, p);
     p.edu = eduDraw(S, p, 0);
     // Patrimoine initial : médiane INSEE ≈ 163 000 € par ménage, soit ≈ 80 000 € par adulte, très dispersé
-    p.wealth = Math.round([20000, 80000, 300000][p.cls] * Math.exp(norm(S) * 1.3) * Math.min(1.5, 0.3 + age / 50));
+    p.wealth = Math.round([20000, 80000, 300000][p.cls] * Math.exp(norm(S) * A.sigmaPatrimoine) * Math.min(1.5, 0.3 + age / 50));
     p.exp = Math.max(0, age - 20);
     if (age >= AGE_RETRAITE) { p.statut = 'retraité'; p.salaire = Math.round(salaryFor(S, p) * 0.7); }
     else if (age < 22 && p.edu >= 2) { p.statut = 'étudiant'; }
@@ -344,7 +391,7 @@
     if (S.day % M !== 0) return;
     const r = S.r, C = S.ctx;
     const newYear = Math.floor(S.day / Y) !== Math.floor((S.day - M) / Y);
-    if (newYear) yearEvents(S);
+    if (newYear) { yearEvents(S); S.nvSorted = null; }
     C.econ = 1 + 0.2 * Math.sin(2 * Math.PI * S.day / (Y * 8)) - (C.recession ? 0.45 : 0) + (C.boom ? 0.3 : 0);
 
     socialize(S, false);
@@ -483,14 +530,17 @@
       else if (x < 0.0037 && p.job) { p.wealth -= 15000; ev(S, p, 'Mauvais placement financier.'); }
     }
 
-    // --- Budget ---
-    let income = p.statut === 'actif' ? (p.job ? p.salaire : 650) : p.statut === 'retraité' ? p.salaire : 0;
-    if (p.statut === 'étudiant') income = 400 + (p.clsOrig === 2 ? 700 : p.clsOrig === 1 ? 250 : 0);
-    if (p.statut === 'au foyer' && p.partner) { const q = S.byId.get(p.partner); if (q && q.job) { income = q.salaire * 0.3; } }
+    // --- Budget : chacun épargne une part de son revenu qui dépend du niveau de vie du ménage (INSEE) ---
     if (p.statut !== 'enfant') {
-      const kids = p.children.filter(id => { const c = S.byId.get(id); return c && c.alive && ageOf(S, c) < 18; }).length;
-      const cost = (p.partner ? 750 : 1000) + kids * 220 + [0, 250, 900][p.cls];
-      wealthMonth(S, p, income - cost);
+      const P = partsOf(p), q = p.partner ? S.byId.get(p.partner) : null;
+      const inc = incomeOf(p), rate = tauxEpargne(S, niveauDeVie(S, p));
+      let net = rate * inc;
+      // Un ménage qui rembourse son logement y consacre ce qu'il paierait en loyer (la mensualité sort de l'épargne du titulaire du crédit)
+      const owner = P.im > 0 ? P : q && q.parts && q.parts.im > 0 ? q.parts : null;
+      const TE = CAL.logement.tauxEffortLocataire, h = p.cls === 0 ? TE.social : TE.prive;
+      p.loyer = owner ? 0 : p.statut === 'étudiant' ? 0 : Math.round(inc * h);
+      if (owner && owner.dette > 0) net += h * inc;
+      wealthMonth(S, p, net);
       if (S.day % Y < M) rebalance(S, p);
       if (p.job) p.exp = (p.exp || 0) + 1 / 12;
     }
@@ -550,7 +600,8 @@
 
   function birth(S, f, m) {
     const r = S.r;
-    const c = person(S, { sex: r() < 0.51 ? 'M' : 'F', age: 0, cls: Math.max(f.cls, m.cls), nom: r() < 0.75 ? m.nom : f.nom, home: f.home, trad: inheritTrad(S, f, m) });
+    const c = person(S, { sex: r() < 0.51 ? 'M' : 'F', age: 0, cls: Math.max(f.cls, m.cls), nom: r() < 0.75 ? m.nom : f.nom, home: f.home, trad: inheritTrad(S, f, m),
+      rt: CAL.patrimoine.talentRendement.transmission * ((f.rt || 0) + (m.rt || 0)) / 2 + Math.sqrt(1 - CAL.patrimoine.talentRendement.transmission ** 2) * norm(S) });
     c.birth = S.day; c.health = 0.95; c.parents = [f.id, m.id];
     f.children.push(c.id); m.children.push(c.id);
     tie(c, f, 1); tie(c, m, 1);
@@ -563,6 +614,8 @@
 
   function die(S, p, cause) {
     p.alive = false; p.death = S.day; p.cause = cause;
+    // l'assurance emprunteur solde le crédit immobilier au décès
+    const P = partsOf(p); if (P.dette > 0) { P.dette = 0; P.mens = 0; p.wealth = partsSum(P); }
     if (S.obs && p.birth >= 0) (S.obs.deaths || (S.obs.deaths = [])).push({ sex: p.sex, cls: p.clsOrig, age: ageOf(S, p) });
     S.totals.deces++; S.month.deces++;
     ev(S, p, 'Décès (' + cause + ') à ' + Math.floor(ageOf(S, p)) + ' ans.');
@@ -573,7 +626,8 @@
     }
     if (p.partner) {
       const q = S.byId.get(p.partner);
-      if (q) { q.partner = null; q.married = false; q.wealth += Math.max(0, p.wealth) * 0.6; q.happy *= 0.7; if (q.statut === 'au foyer') q.statut = 'actif'; ev(S, q, 'Perd son/sa conjoint·e ' + nameOf(p) + '.'); }
+      if (q) { q.partner = null; q.married = false; q.wealth += Math.max(0, p.wealth) * 0.6;
+        if (P.im > 0 && partsOf(q).im === 0) { const h = Math.min(P.im, Math.max(0, p.wealth) * 0.6); const Q = partsOf(q); Q.ep += q.wealth - partsSum(Q); Q.ep -= h; Q.im += h; q.wealth = partsSum(Q); } q.happy *= 0.7; if (q.statut === 'au foyer') q.statut = 'actif'; ev(S, q, 'Perd son/sa conjoint·e ' + nameOf(p) + '.'); }
     }
     const heirs = p.children.map(id => S.byId.get(id)).filter(c => c && c.alive);
     const share = Math.max(0, p.wealth) * (p.partner ? 0.4 : 1) / Math.max(1, heirs.length);

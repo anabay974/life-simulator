@@ -47,6 +47,13 @@
     sp_livret_a: { titre: 'Service-public.fr, Livret A : taux de 1,7 %, plafond de 22 950 €, intérêts exonérés d\'impôt et de prélèvements sociaux', url: 'https://www.service-public.gouv.fr/particuliers/vosdroits/F2365' },
     jorda_nber: { titre: 'Jordà et al. (2019), The Rate of Return on Everything, 1870-2015, document NBER w24112 (rendements réels moyens : logement 7,06 %, actions 6,88 %, obligations 2,53 %, bons du Trésor 1,03 % ; plus-values immobilières réelles ≈ 1 % par an)', url: 'https://www.nber.org/papers/w24112.pdf' },
     sdes_proprietaires: { titre: 'SDES, Chiffres clés du logement : 57,7 % des ménages propriétaires de leur résidence principale (2021)', url: 'https://www.statistiques.developpement-durable.gouv.fr/edition-numerique/chiffres-cles-du-logement/7-proprietaires-occupants.php' },
+    bdf_panorama: { titre: 'Banque de France, Panorama des prêts à l\'habitat des ménages (octobre 2026) : taux moyen 3,37 %, durée moyenne 22 ans et 8 mois, emprunt moyen ≈ 200 000 €, apport moyen ≈ 40 000 €', url: 'https://www.banque-france.fr/system/files/2026-12/Panorama_prets_immobiliers_menages_octobre_2026.pdf' },
+    hcsf: { titre: 'Haut Conseil de stabilité financière, norme contraignante depuis le 1er janvier 2022 : taux d\'effort maximal de 35 % (assurance comprise), durée maximale de 25 ans', url: 'https://www.lafinancepourtous.com/2021/09/15/credit-immobilier-des-regles-plus-contraignantes/' },
+    sdes_taux_effort: { titre: 'SDES, Le poids des dépenses de logement dans le revenu des locataires en 2020 (taux d\'effort net : 26,5 % parc privé, 23,1 % parc social)', url: 'https://www.statistiques.developpement-durable.gouv.fr/le-poids-des-depenses-de-logement-dans-le-revenu-des-locataires-en-2020?list-actu=true' },
+    insee_statut_occupation: { titre: 'INSEE, Propriétaires – Locataires (2019) : 37,7 % propriétaires sans emprunt, 20,0 % accédants, 22,9 % locataires du privé, 17,0 % du parc social', url: 'https://www.insee.fr/fr/statistiques/4277733' },
+    pap_notaire: { titre: 'PAP, Les frais de notaire dans l\'ancien : 7 à 8 % du prix de vente', url: 'https://www.pap.fr/acheteur/frais-notaire/les-frais-de-notaire/a1307' },
+    insee_epargne_quintile: { titre: 'INSEE Première n°1815 (2020), Plus d\'épargne chez les plus aisés : taux d\'épargne 2,7 % pour les 20 % les plus modestes, 28,4 % pour les 20 % les plus aisés, 15,9 % en moyenne (2017)', url: 'https://www.insee.fr/fr/statistiques/fichier/version-html/4764600/ip1815.pdf' },
+    insee_uc: { titre: 'INSEE, Unité de consommation (échelle de l\'OCDE modifiée : 1 ; 0,5 par personne de 14 ans ou plus ; 0,3 par enfant)', url: 'https://www.insee.fr/fr/metadonnees/definition/c1802' },
     insee_recession_2009: { titre: 'INSEE Première n°1294, Comptes de la Nation 2009 (reculs du PIB : 1975 -1,0 %, 1993 -0,9 %, 2009 -2,6 %)', url: 'https://www.insee.fr/fr/statistiques/1281253' }
   };
 
@@ -138,6 +145,8 @@
         placements: { reel: (0.0253 + 0.0688) / 2, src: 'jorda_nber', note: 'moitié obligations, moitié actions : la répartition est une hypothèse' },
         professionnel: { reel: 0.0688, src: 'jorda_nber', note: 'rendement des actions' }
       },
+      // Talent d'investisseur : écart durable de rendement propre à chacun (effet fixe individuel), en partie transmis aux enfants
+      talentRendement: { ecartType: 0.05 * 0.086 / 0.221, transmission: 0.10, src: 'fagereng_2020', note: 'écart-type des effets fixes individuels ≈ 5 points, ramené à ≈ 2 points en pondérant par le patrimoine (écart-type des rendements 8,6 % pondéré contre 22,1 % non pondéré, même étude) ; pente rang-rang parents-enfants 0,10 pour la composante durable ; appliqué aux placements et biens professionnels' },
       // Fiscalité du patrimoine
       impotRevenusCapital: { valeur: 0.314, src: 'bercy_pfu', note: 'appliqué aux placements et au patrimoine professionnel ; l\'épargne réglementée est exonérée' },
       ifi: { seuil: 1300000, tranches: [[800000, 0.005], [1300000, 0.007], [2570000, 0.01], [5000000, 0.0125], [10000000, 0.015]], src: 'ipp_ifi', note: 'appliqué au seul patrimoine immobilier' },
@@ -147,6 +156,22 @@
       consommation: { liquide: 0.14, illiquide: 0.022, immobilier: 0.013, src: 'chauvin_muellbauer' }
     },
 
+    budget: {
+      // Part du revenu épargnée selon le niveau de vie du ménage ; le reste est consommé (logement compris)
+      tauxEpargne: { premierQuintile: 0.027, dernierQuintile: 0.284, moyenne: 0.159, src: 'insee_epargne_quintile', note: 'interpolation linéaire entre le 1er et le 5e quintile (moyenne obtenue 15,6 %)' },
+      uniteConsommation: { adulte: 0.5, enfant: 0.3, ageEnfant: 14, src: 'insee_uc' }
+    },
+    logement: {
+      // Locataires : loyer et charges, nets des aides, en part du revenu ; la classe populaire est logée dans le parc social
+      tauxEffortLocataire: { prive: 0.265, social: 0.231, src: 'sdes_taux_effort' },
+      // Crédit immobilier aux conditions actuelles et sous la norme du HCSF
+      credit: { taux: 0.0337, dureeMois: 272, src: 'bdf_panorama', note: 'taux nominal appliqué dans un modèle en euros constants : simplification' },
+      tauxEffortMax: { valeur: 0.35, dureeMaxAns: 25, src: 'hcsf' },
+      prixMoyen: { valeur: 240000, src: 'bdf_panorama', note: 'emprunt moyen ≈ 200 000 € + apport moyen ≈ 40 000 €' },
+      fraisNotaire: { valeur: 0.075, src: 'pap_notaire', note: 'doivent être couverts par l\'apport' },
+      partProprietaires: { valeur: 0.577, src: 'sdes_proprietaires' },
+      partAccedantsParmiProprietaires: { valeur: 0.20 / 0.577, src: 'insee_statut_occupation' }
+    },
     mobilite: {
       autreGroupeQueParents: { valeur: 0.65, src: 'insee_mobilite', note: 'hommes vs père, grille à 6 groupes ; attendu plus faible avec 3 classes' }
     },
@@ -171,7 +196,7 @@
     },
 
     // Paramètres internes réglés par calibrate.js (ne pas modifier à la main)
-    ajuste: {"gompertzA":{"M":0.00003453,"F":0.00002145},"classeMult":{"M":[1.24,1,0.807],"F":[1.14,1,0.879]},"fecondite":{"15-24":0.123,"25-29":0.182,"30-34":0.221,"35-39":0.167,"40-50":0.0241},"rencontre":0.00553,"separation":0.00244}
+    ajuste: {"gompertzA":{"M":0.0000345,"F":0.00002143},"classeMult":{"M":[1.24,1,0.807],"F":[1.14,1,0.879]},"fecondite":{"15-24":0.124,"25-29":0.168,"30-34":0.237,"35-39":0.167,"40-50":0.0269},"rencontre":0.00585,"achat":0.0376,"sigmaPatrimoine":0.783,"separation":0.00231}
   };
 
   root.CAL = CAL;

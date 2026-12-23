@@ -35,7 +35,34 @@ function setMortality() {
   }
 }
 
-// 2) Simulation : mesures agrégées sur plusieurs villes
+// Ménages : une personne seule ou un couple, hors enfants et étudiants (comme l'INSEE, qui mesure le patrimoine par ménage)
+function households(E, S) {
+  const hh = new Map();
+  for (const p of S.people) {
+    if (!p.alive || E.ageOf(S, p) < 18 || p.statut === 'étudiant') continue;
+    const k = p.partner ? Math.min(p.id, p.partner) : p.id, h = hh.get(k) || { w: 0, own: false, dette: false };
+    h.w += p.wealth; if (p.parts && p.parts.im > 0) h.own = true; if (p.parts && p.parts.dette > 0) h.dette = true; hh.set(k, h);
+  }
+  return [...hh.values()];
+}
+const gini = a => { a = a.slice().sort((x, y) => x - y); let s = 0, c = 0; a.forEach((x, i) => { s += x; c += (i + 1) * x; }); return 2 * c / (a.length * s) - (a.length + 1) / a.length; };
+const top10 = a => { a = a.map(x => Math.max(0, x)).sort((x, y) => x - y); return a.slice(Math.floor(a.length * 0.9)).reduce((s, x) => s + x, 0) / a.reduce((s, x) => s + x, 0); };
+
+// 2) Patrimoine de départ : dispersion choisie pour que la ville commence avec la concentration observée en France
+function initialTop10(sigma) {
+  A.sigmaPatrimoine = sigma;
+  delete require.cache[require.resolve('./engine.js')]; require('./engine.js');
+  const E = globalThis.Societe; let t = 0;
+  for (let i = 0; i < 30; i++) t += top10(households(E, E.create({ id: 'ini' + i, seed: 1000 + i, fate: 77 + i * 13, pop: 400 })).map(h => h.w));
+  return t / 30;
+}
+function setInitialWealth() {
+  let lo = 0.2, hi = 2;
+  for (let i = 0; i < 25; i++) { const mid = (lo + hi) / 2; if (initialTop10(mid) < CAL.patrimoine.partTop10.valeur) lo = mid; else hi = mid; }
+  A.sigmaPatrimoine = round((lo + hi) / 2, 3);
+}
+
+// 3) Simulation : mesures agrégées sur plusieurs villes
 function measure(nSims, years, burn) {
   delete require.cache[require.resolve('./engine.js')];
   require('./engine.js');
@@ -54,11 +81,11 @@ function measure(nSims, years, burn) {
     const alive = S.people.filter(p => p.alive);
     const actifs = alive.filter(p => p.statut === 'actif');
     for (let e = 0; e < 4; e++) { const a = actifs.filter(p => p.edu === e); add('act' + e, a.length); add('cho' + e, a.filter(p => !p.job).length); }
-    const adults = alive.filter(p => E.ageOf(S, p) >= 18);
-    const w = adults.map(p => Math.max(0, p.wealth)).sort((x, y) => x - y), sum = w.reduce((s, x) => s + x, 0);
-    add('top10', w.slice(Math.floor(w.length * 0.9)).reduce((s, x) => s + x, 0) / sum);
-    add('proprio', adults.filter(p => p.parts && p.parts.im > 0).length / adults.length);
-    add('gini', S.stats.at(-1).gini); add('mobilite', S.stats.at(-1).mobilite); add('pop', alive.length);
+    const H = households(E, S);
+    add('top10', top10(H.map(h => h.w))); add('gini', gini(H.map(h => h.w)));
+    add('proprio', H.filter(h => h.own).length / H.length);
+    add('accedants', H.filter(h => h.dette).length / Math.max(1, H.filter(h => h.own).length));
+    add('mobilite', S.stats.at(-1).mobilite); add('pop', alive.length);
     finals.push(S);
   }
   tot.n = nSims;
@@ -74,18 +101,22 @@ function round1(it, n) {
   res.couple = {}; for (const k of [20, 35, 40, 60, 70, 80]) res.couple[k] = m['cF' + k] / m['nF' + k];
   res.divortialite = m.divorces / m.mariages;
   res.extraMort = m.hFinal / m.hBase;
+  res.proprio = m.proprio / m.n;
   res.m = m;
-  console.log('Tour', it, JSON.stringify({ icf: res.icf.toFixed(2), couple35: res.couple[35].toFixed(2), div: res.divortialite.toFixed(2), extra: res.extraMort.toFixed(2), pop: (m.pop / m.n).toFixed(0) }));
+  console.log('Tour', it, JSON.stringify({ icf: res.icf.toFixed(2), couple35: res.couple[35].toFixed(2), div: res.divortialite.toFixed(2), extra: res.extraMort.toFixed(2), proprio: res.proprio.toFixed(2), top10: (m.top10 / m.n).toFixed(2), pop: (m.pop / m.n).toFixed(0) }));
   return res;
 }
 
 setMortality();
+setInitialWealth();
+console.log('Dispersion du patrimoine de départ', A.sigmaPatrimoine);
 let res;
 for (let it = 1; it <= 6; it++) {
   res = round1(it);
   for (const g in TARGET) if (g !== 'src' && res.asfr[g] > 0) A.fecondite[g] = round(A.fecondite[g] * Math.pow(TARGET[g] / res.asfr[g], 0.7), 3);
   A.rencontre = round(A.rencontre * Math.pow(CAL.couple.partEnCouple.F[35] / res.couple[35], 1.5), 3);
   A.separation = round(A.separation * Math.pow(CAL.couple.divortialite.valeur / res.divortialite, 0.7), 3);
+  A.achat = round(A.achat * Math.pow(CAL.logement.partProprietaires.valeur / res.proprio, 1.5), 3);
   corr.M = corr.F = res.extraMort; setMortality();
 }
 res = round1('final', 24);
@@ -123,9 +154,10 @@ row('Chômage sans diplôme', '13,3 %', pct(ch(0)), 'insee_chomage', false);
 row('Chômage niveau bac', '8,5 %', pct(ch(1)), 'insee_chomage', false);
 row('Chômage supérieur court / long', '5,0 % / 3,7 %', pct(ch(2)) + ' / ' + pct(ch(3)), 'insee_chomage', false);
 row('Emplois trouvés par relations', '24,7 %', pct(m.hiresVia / m.hires), 'insee_reseau', false);
-row('Gini du patrimoine', '0,637', num(m.gini / m.n), 'insee_patrimoine', false);
-row('Part du patrimoine des 10 % les plus dotés', '46 %', pct(m.top10 / m.n), 'insee_patrimoine', false);
-row('Propriétaires de leur logement', '57,7 % des ménages', pct(m.proprio / m.n) + ' des adultes', 'sdes_proprietaires', false);
+row('Gini du patrimoine des ménages', '0,637', num(m.gini / m.n), 'insee_patrimoine', false);
+row('Part du patrimoine des 10 % des ménages les plus dotés', '46 %', pct(m.top10 / m.n) + ' (46 % au départ)', 'insee_patrimoine', false);
+row('Ménages propriétaires de leur logement', '57,7 %', pct(m.proprio / m.n), 'sdes_proprietaires', true);
+row('Propriétaires qui remboursent un crédit', '34,7 %', pct(m.accedants / m.n), 'insee_statut_occupation', false);
 row('Adultes dans une autre classe que leur origine', '65 % (6 groupes)', pct(m.mobilite / m.n), 'insee_mobilite', false);
 
 const hyp = [];
@@ -152,6 +184,10 @@ ${rows.join('\n')}
 - Récessions : 4 années de recul du PIB depuis 1950 (1975, 1993, 2009, 2020).
 - Rendement réel du patrimoine : de 1 % pour l'épargne modeste à 6 % pour les gros patrimoines (Jordà et al. 2019 ; Fagereng et al. 2020).
 - Patrimoine en quatre comptes par habitant (épargne disponible, logement, placements, biens professionnels), dont la composition suit celle observée par l'INSEE selon le niveau de patrimoine. Rendements réels : épargne 1,0 % (exonérée), logement 1 % de plus-value (le loyer évité est consommé), placements 4,7 %, biens professionnels 6,9 % (Jordà et al.).
+- Talent d'investisseur : chaque habitant a un écart de rendement durable sur ses placements et biens professionnels, tiré avec un écart-type d'environ 2 points (les 5 points mesurés sur tous les individus, pondérés par le patrimoine détenu) ; un enfant hérite de 10 % de l'écart moyen de ses parents (Fagereng et al. 2020).
+- Budget : chacun épargne une part de son revenu qui monte avec le niveau de vie du ménage, de 2,7 % pour les 20 % les plus modestes à 28,4 % pour les 20 % les plus aisés (INSEE, 2017) ; le niveau de vie suit l'échelle d'unités de consommation de l'INSEE.
+- Logement : les locataires consacrent 23,1 % (parc social, classe populaire) ou 26,5 % (parc privé) de leur revenu au loyer (SDES, 2020). Pour acheter, un ménage doit avoir un emploi et un apport qui couvre au moins 7,5 % de frais de notaire ; il emprunte au taux moyen de 3,37 % sur 22 ans et 8 mois, avec une mensualité limitée à 35 % de son revenu (Banque de France 2026, HCSF). Pendant le crédit, le loyer évité sert à rembourser. Au décès, l'assurance emprunteur solde le crédit et le conjoint garde le logement.
+- Patrimoine de départ : sa dispersion est réglée pour que la ville commence avec 46 % du patrimoine détenu par les 10 % des ménages les plus dotés ; l'évolution ensuite découle des règles du modèle.
 - Fiscalité : prélèvement forfaitaire unique de 31,4 % sur les placements et biens professionnels, impôt sur la fortune immobilière sur le seul logement au-delà de 1,3 million d'euros, droits de succession en ligne directe (abattement de 100 000 € par enfant, barème de 5 % à 45 %, conjoint exonéré).
 - Dépense prélevée sur le patrimoine (effet richesse, Chauvin et Muellbauer 2018) : 14 % par an de l'épargne disponible, 2,2 % des placements, 1,3 % du logement.
 - Durée moyenne du chômage : 328 jours (France Travail, 2023). Âge moyen de départ à la retraite : 62 ans et 8 mois (DREES, 2023).
