@@ -60,6 +60,15 @@
     eliason_2012: { titre: 'Eliason (2012), Lost jobs, broken marriages, Journal of Population Economics (fermetures d\'usines : risque de divorce × 1,22 après la perte d\'emploi de l\'épouse, × 1,09 après celle du mari, jusqu\'à 13 ans)', url: 'https://www.iser.essex.ac.uk/wp-content/uploads/files/working-papers/iser/2004-21.pdf' },
     moretti_2010: { titre: 'Moretti (2010), Local Multipliers, American Economic Review (chaque emploi industriel crée 1,6 emploi dans les services locaux de la même ville)', url: 'https://eml.berkeley.edu/~moretti/multipliers.pdf' },
     mcfadden_1974: { titre: 'McFadden (1974), Conditional logit analysis of qualitative choice behavior (modèle de choix à utilité aléatoire)', url: 'https://bibbase.org/network/publication/mcfadden-conditionallogitanalysisofqualitativechoicebehavior-1974' },
+    ghcn_nantes: { titre: 'NOAA, GHCN-Daily, relevés quotidiens de Nantes-Bouguenais 1945-2026 (7 canicules de 2006 à 2026 selon les seuils de Loire-Atlantique)', url: 'https://noaa-ghcn-pds.s3.amazonaws.com/csv/by_station/FRM00007222.csv' },
+    masselot_2023: { titre: 'Masselot et al. (2023), Lancet Planetary Health, mortalité due au froid et à la chaleur dans 854 villes d\'Europe (France : 5,96 % des décès pour le froid)', url: 'https://researchonline.lshtm.ac.uk/id/eprint/4669282/7/Masselot-etal-2023-Excess-mortality-attributed-to-heat.pdf' },
+    spf_chaleur_2024: { titre: 'Vie publique d\'après Santé publique France, été 2024 (34 000 décès dus à la chaleur en 8 étés, dont 9 700 pendant les canicules)', url: 'https://www.vie-publique.fr/en-bref/297779-ete-2024-la-chaleur-provoque-plus-de-3-700-deces' },
+    spf_chaleur_2022: { titre: 'Santé.fr d\'après Santé publique France, décès dus à la chaleur 2014-2022 (les deux tiers ont 75 ans ou plus)', url: 'https://www.sante.fr/node/7024633' },
+    codes06_2022: { titre: 'CODES 06 d\'après Santé publique France, bilan canicule 2022 (surmortalité de 16,7 % pendant les canicules, 17 000 passages aux urgences)', url: 'https://www.codes06.org/actualites/actualites-a-la-une/bilan-canicule-et-sante--un-ete-marque-par-des-phenomenes-climatiques-multiples-et-un-impact-sanitaire-important' },
+    inserm_2003: { titre: 'Hémon et Jougla (INSERM), surmortalité de la canicule d\'août 2003 par âge et sexe', url: 'https://www.inserm.fr/wp-content/uploads/2017-11/inserm-rapportthematique-surmortalitecaniculeaout2003-rapportfinal.pdf' },
+    bouchama_2007: { titre: 'Bouchama et al. (2007), Archives of Internal Medicine, facteurs de risque de décès pendant les vagues de chaleur (méta-analyse)', url: 'https://pubmed.ncbi.nlm.nih.gov/17698676/' },
+    insee_deces_hiver: { titre: 'INSEE Focus n°209, Depuis plus d\'un siècle, les décès sont les plus nombreux en hiver (2010-2019 : janvier +14,6 %, août -9,3 %)', url: 'https://www.insee.fr/fr/statistiques/4804802' },
+    demontigny_2012: { titre: 'De Montigny, Ling et Zacharias, effet de la météo sur la marche en ville', url: 'https://www.mcgill.ca/channels/news/walk-or-not-walk-question-175296' },
     insee_recession_2009: { titre: 'INSEE Première n°1294, Comptes de la Nation 2009 (reculs du PIB : 1975 -1,0 %, 1993 -0,9 %, 2009 -2,6 %)', url: 'https://www.insee.fr/fr/statistiques/1281253' }
   };
 
@@ -82,6 +91,30 @@
       personnalite: { cons: -0.09, extra: -0.07, nevr: 0.05, src: 'roberts_2007' },
       // Épidémie majeure : +9 % de décès sur l'année (référence 2020)
       epidemieSurmortalite: { valeur: 0.09, src: 'insee_deces_2020' }
+    },
+
+    // Météo : effets du temps qu'il fait sur la santé et les rencontres. Le temps lui-même est tiré au sort par meteo.js.
+    meteo: {
+      // Température moyenne du jour où le risque de décès est le plus bas : 90e centile (Nantes, 2006-2026) ; froid extrême : 1er centile
+      tempIdeale: { valeur: 20.7, src: 'masselot_2023', src2: 'ghcn_nantes' },
+      tempFroidExtreme: { valeur: -0.2, src: 'ghcn_nantes' },
+      canicules: { parAn: 7 / 21, src: 'ghcn_nantes', note: '7 épisodes en 21 ans, dont 4 en 2026 (3 en 30 ans sur 1991-2020) ; moyenne gardée constante, sans réchauffement futur' },
+      // Part de tous les décès due au froid, aux chaleurs hors canicule ; surmortalité pendant les jours de canicule
+      partFroid: { valeur: 0.0596, src: 'masselot_2023' },
+      partChaleurHorsCanicule: { valeur: (34000 - 9700) / 8 / 640000, src: 'spf_chaleur_2024', note: '34 000 décès en 8 étés, moins les 9 700 des canicules, pour environ 640 000 décès par an' },
+      surmortaliteCanicule: { valeur: 0.167, src: 'codes06_2022' },
+      janvier: { valeur: 0.146, aout: -0.093, src: 'insee_deces_hiver', note: 'le froid n\'en explique qu\'une partie ; le reste (grippe et autres virus) suit une courbe saisonnière' },
+      // Excès de risque selon l'âge, rapporté à celui de 85 ans : [âge, froid, chaleur]
+      parAge: { points: [[45, 0.2, 0.3], [65, 0.21 / 0.36, 0.21 / 0.27], [85, 1, 1]], src: 'masselot_2023', note: 'valeurs à 45 ans : hypothèse, l\'étude dit seulement que la courbe y est bien plus plate' },
+      // Excès de décès pendant la canicule d'août 2003 : [âge du début de la tranche, hommes, femmes]
+      caniculeParAge: { points: [[0, 0.12, 0], [35, 0.27, 0.01], [45, 0.29, 0.23], [55, 0.21, 0.35], [65, 0.31, 0.49], [75, 0.45, 0.68], [85, 0.59, 0.94], [95, 0.85, 1.03]], src: 'inserm_2003' },
+      // Pendant une canicule, l'excès de risque est multiplié par 2,5 sans proches et par 2,48 en mauvaise santé
+      caniculeIsole: { valeur: 1 / 0.40, src: 'bouchama_2007' },
+      caniculeMalade: { valeur: 2.48, seuilSante: 0.4, src: 'bouchama_2007', note: 'rapport de chances des maladies cardiovasculaires, appliqué sous 0,4 de santé' },
+      // Passages aux urgences pour coup de chaleur ou déshydratation : 17 000 en 2022 pour environ 7 000 décès, dont 51 % à 75 ans et plus
+      urgences: { parDeces: 17000 / 7000, part75: 0.51, src: 'codes06_2022', src2: 'spf_chaleur_2022' },
+      // Sorties dans le quartier : -32 % les jours de pluie ou de neige, +14 % par tranche de 5 °C
+      sorties: { pluie: 0.68, par5deg: 1.14, src: 'demontigny_2012' }
     },
 
     fecondite: {
@@ -227,7 +260,7 @@
     },
 
     // Paramètres internes réglés par calibrate.js (ne pas modifier à la main)
-    ajuste: {"gompertzA":{"M":0.00003443,"F":0.00002139},"classeMult":{"M":[1.24,1,0.807],"F":[1.14,1,0.879]},"fecondite":{"15-24":0.124,"25-29":0.222,"30-34":0.334,"35-39":0.256,"40-50":0.044},"rencontre":0.00846,"achat":0.0193,"sigmaPatrimoine":0.788,"separation":0.00181}
+    ajuste: {"meteo":{"froid":0.181,"chaleur":0.0274,"canicule":0.00823,"hiver":0.109,"charge":0.269,"sorties":0.913},"gompertzA":{"M":0.00003213,"F":0.00001996},"classeMult":{"M":[1.24,1,0.807],"F":[1.14,1,0.879]},"fecondite":{"15-24":0.129,"25-29":0.222,"30-34":0.33,"35-39":0.27,"40-50":0.0469},"rencontre":0.00816,"achat":0.0191,"sigmaPatrimoine":0.788,"separation":0.00185}
   };
 
   root.CAL = CAL;

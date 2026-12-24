@@ -77,6 +77,7 @@ function measure(nSims, years, burn) {
     for (const g in O.expo) { add('expo' + g, O.expo[g]); add('births' + g, O.births[g] || 0); }
     for (const k in O.nF) { add('nF' + k, O.nF[k]); add('cF' + k, O.coupleF[k] || 0); }
     for (const k of ['hires', 'hiresVia', 'unions', 'unionsTies', 'unionsSameCls', 'mariages', 'divorces', 'ageMarF', 'ageMarM', 'nMarF', 'nMarM', 'hBase', 'hFinal']) add(k, O[k] || 0);
+    if (O.meteo) for (const k in O.meteo) { if (Array.isArray(O.meteo[k])) O.meteo[k].forEach((v, i) => add('w_' + k + i, v)); else add('w_' + k, O.meteo[k]); }
     if (O.edu) O.edu.forEach((row, c) => row.forEach((v, e) => add('edu' + c + e, v)));
     const alive = S.people.filter(p => p.alive);
     const actifs = alive.filter(p => p.statut === 'actif');
@@ -102,8 +103,11 @@ function round1(it, n) {
   res.divortialite = m.divorces / m.mariages;
   res.extraMort = m.hFinal / m.hBase;
   res.proprio = m.proprio / m.n;
+  // Météo : parts des décès dues au froid et à la chaleur, surmortalité en canicule, rythme des saisons
+  const saison = i => m['w_mois' + i] / m['w_pm' + i] / (m.w_h / m.w_n) - 1;
+  res.meteo = { froid: m.w_froid / m.w_h, chaleur: m.w_chaleur / m.w_h, canicule: m.w_canicule / m.w_canBase, partCanicule: m.w_canicule / (m.w_canicule + m.w_chaleur), part75: m.w_chaleur75 / (m.w_canicule + m.w_chaleur), janvier: saison(0), aout: saison(7), charge: m.w_charge / m.w_n, sorties: m.w_sorties / m.w_n };
   res.m = m;
-  console.log('Tour', it, JSON.stringify({ icf: res.icf.toFixed(2), couple35: res.couple[35].toFixed(2), div: res.divortialite.toFixed(2), extra: res.extraMort.toFixed(2), proprio: res.proprio.toFixed(2), top10: (m.top10 / m.n).toFixed(2), pop: (m.pop / m.n).toFixed(0) }));
+  console.log('Tour', it, JSON.stringify({ icf: res.icf.toFixed(2), couple35: res.couple[35].toFixed(2), div: res.divortialite.toFixed(2), extra: res.extraMort.toFixed(2), proprio: res.proprio.toFixed(2), froid: res.meteo.froid.toFixed(4), chaleur: res.meteo.chaleur.toFixed(4), canicule: res.meteo.canicule.toFixed(3), janvier: res.meteo.janvier.toFixed(3), top10: (m.top10 / m.n).toFixed(2), pop: (m.pop / m.n).toFixed(0) }));
   return res;
 }
 
@@ -120,12 +124,19 @@ for (let it = 1; it <= NIT; it++) {
   A.rencontre = round(A.rencontre * Math.pow(CAL.couple.partEnCouple.F[35] / res.couple[35], 1.5 * damp), 3);
   A.separation = round(A.separation * Math.pow(CAL.couple.divortialite.valeur / res.divortialite, 0.7 * damp), 3);
   A.achat = round(A.achat * Math.pow(CAL.logement.partProprietaires.valeur / res.proprio, 1.5 * damp), 3);
+  const W = CAL.meteo, w = res.meteo;
+  A.meteo.froid = round(A.meteo.froid * Math.pow(W.partFroid.valeur / w.froid, damp), 3);
+  A.meteo.chaleur = round(A.meteo.chaleur * Math.pow(W.partChaleurHorsCanicule.valeur / w.chaleur, damp), 3);
+  A.meteo.canicule = round(A.meteo.canicule * Math.pow(W.surmortaliteCanicule.valeur / w.canicule, damp), 3);
+  A.meteo.hiver = round(A.meteo.hiver + (W.janvier.valeur - w.janvier) * damp, 3);
+  A.meteo.charge = round(w.charge, 3); A.meteo.sorties = round(w.sorties, 3);
   corr.M = corr.F = res.extraMort; setMortality();
-  if (it > NIT - KEEP) hist.push(JSON.parse(JSON.stringify({ fecondite: A.fecondite, rencontre: A.rencontre, separation: A.separation, achat: A.achat })));
+  if (it > NIT - KEEP) hist.push(JSON.parse(JSON.stringify({ fecondite: A.fecondite, rencontre: A.rencontre, separation: A.separation, achat: A.achat, meteo: A.meteo })));
 }
 const avg = f => round(hist.reduce((s, h) => s + f(h), 0) / hist.length, 3);
 for (const g in A.fecondite) A.fecondite[g] = avg(h => h.fecondite[g]);
 A.rencontre = avg(h => h.rencontre); A.separation = avg(h => h.separation); A.achat = avg(h => h.achat);
+for (const k in A.meteo) A.meteo[k] = avg(h => h.meteo[k]);
 res = round1('final', 24);
 
 // Contrôle : emplois locaux gagnés ou perdus quand les emplois des entreprises exportatrices varient (variations sur 3 ans)
@@ -158,6 +169,14 @@ const eSim = sex => { // espérance de vie du modèle (table du moment, facteurs
 row('Espérance de vie hommes', '80,0 ans', num(eSim('M'), 1) + ' ans', 'insee_ev_2023', true);
 row('Espérance de vie femmes', '85,7 ans', num(eSim('F'), 1) + ' ans', 'insee_ev_2023', true);
 row('Écart cadres-ouvriers (h / f)', '5 / 3 ans', '5 / 3 ans (par construction)', 'insee_ev_categorie', true);
+const W = CAL.meteo, mt = res.meteo;
+row('Part des décès due au froid', pct(W.partFroid.valeur), pct(mt.froid), 'masselot_2023', true);
+row('Part des décès due à la chaleur, hors canicule', pct(W.partChaleurHorsCanicule.valeur), pct(mt.chaleur), 'spf_chaleur_2024', true);
+row('Surmortalité pendant une canicule', '16,7 %', pct(mt.canicule), 'codes06_2022', true);
+row('Excès de décès en janvier', '14,6 %', pct(mt.janvier), 'insee_deces_hiver', true);
+row('Excès de décès en août', '-9,3 %', pct(mt.aout), 'insee_deces_hiver', false);
+row('Décès de chaleur survenus pendant une canicule', '28,5 % (France)', pct(mt.partCanicule) + ' (climat de Nantes)', 'spf_chaleur_2024', false);
+row('Décès de chaleur à 75 ans ou plus', '70 à 75 %', pct(mt.part75), 'spf_chaleur_2022', false);
 for (const g of ['15-24', '25-29', '30-34', '35-39', '40-50']) row('Fécondité ' + g + ' ans (naissances / 100 femmes)', num(TARGET[g], 1), num(res.asfr[g], 1), 'insee_fecondite', true);
 row('Indicateur conjoncturel de fécondité', '1,62', num(res.icf), 'insee_fecondite', false);
 for (const k of [20, 35, 60, 80]) row('Femmes en couple à ' + k + ' ans', pct(CAL.couple.partEnCouple.F[k]), pct(res.couple[k]), 'insee_couple_age', k === 35);
@@ -210,6 +229,9 @@ ${rows.join('\n')}
 - Personnalité : corrélations publiées converties en effet par écart-type (d de Cohen) ([Roberts et al. 2007](${S.roberts_2007.url})) : conscienciosité et extraversion protègent de la mortalité ; névrosisme et faible conscienciosité augmentent le risque de divorce.
 - Chômage par diplôme : risques mensuels d'entrée et de sortie du chômage dérivés des taux INSEE 2023 et d'une durée moyenne de chômage.
 - Salaires : médianes INSEE par diplôme, du début de carrière au niveau après environ 15 ans d'expérience.
+- Météo : le temps de chaque jour (\`meteo.js\`, climat de Nantes) agit sur les décès selon l'âge, le sexe, la santé et l'entourage. Froid et chaleur : écart à une température idéale de 20,7 °C en moyenne sur la journée ([Masselot et al. 2023](${S.masselot_2023.url})). Pendant une canicule, l'effet de l'âge vient d'août 2003 ([INSERM](${S.inserm_2003.url})), et l'excès de risque est multiplié par 2,5 sans proches et par 2,48 en mauvaise santé ([Bouchama et al. 2007](${S.bouchama_2007.url})).
+- Canicules : 7 épisodes en 21 ans à Nantes (2006-2026), de 3 à 9 jours, comptés dans les relevés quotidiens de la station avec les seuils de Loire-Atlantique, 34 °C le jour et 20 °C la nuit ([NOAA, GHCN-Daily](${S.ghcn_nantes.url})). Cette fréquence reste constante : le réchauffement futur n'est pas simulé.
+- Rencontres dans le quartier : moins fréquentes par temps de pluie ou de neige (-32 % de sorties à pied), plus fréquentes quand il fait doux (+14 % par tranche de 5 °C) ([De Montigny et al.](${S.demontigny_2012.url})).
 - Épidémie majeure : +9 % de décès sur l'année (INSEE, 2020), 3 épidémies majeures en 75 ans (1957, 1969, 2020).
 - Récessions : 4 années de recul du PIB depuis 1950 (1975, 1993, 2009, 2020).
 - Rendement réel du patrimoine : de 1 % pour l'épargne modeste à 6 % pour les gros patrimoines (Jordà et al. 2019 ; Fagereng et al. 2020).

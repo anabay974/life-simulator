@@ -23,6 +23,7 @@
   function hashStr(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 
   const CAL = root.CAL || (typeof require !== 'undefined' ? (require('./calibration.js'), globalThis.CAL) : null);
+  const MET = root.Meteo || (typeof require !== 'undefined' ? (require('./meteo.js'), globalThis.Meteo) : null);
   const A = CAL.ajuste;
   const Y = 365, M = 30;
   // Effet d'un trait de personnalité (tiré uniformément entre 0 et 1) exprimé en écarts-types
@@ -217,6 +218,59 @@
   const healthCap = age => Math.max(0.2, 1 - age / 140);
   // Risque annuel de décès (Gompertz) par sexe et classe
   const hazard = (sex, cls, age) => A.gompertzA[sex] * Math.exp(CAL.mortalite.gompertzB.valeur * age) * A.classeMult[sex][cls];
+
+  // ===== Météo =====
+  // Temps du mois écoulé, jour par jour (le même que dans la vue 3D), résumé en charges de froid et de chaleur
+  const interpole = (pts, x, k) => {
+    if (x <= pts[0][0]) return pts[0][k];
+    for (let i = 1; i < pts.length; i++) if (x < pts[i][0]) { const a = pts[i - 1], b = pts[i]; return a[k] + (b[k] - a[k]) * (x - a[0]) / (b[0] - a[0]); }
+    return pts[pts.length - 1][k];
+  };
+  function palier(pts, x, k) { let v = pts[0][k]; for (const t of pts) if (x >= t[0]) v = t[k]; return v; }
+  function tempsDuMois(S) {
+    const W = CAL.meteo, graine = S.graine ?? (S.graine = MET.graineDe(S.def.id)), t0 = W.tempIdeale.valeur, ecart = t0 - W.tempFroidExtreme.valeur;
+    const T = { froid: 0, chaleur: 0, canicule: 0, saison: 0, sorties: 0, jours: 0 };
+    S.episodes = S.episodes || {};
+    const finis = [];
+    const suivre = (nom, vrai, j, val, pire) => {
+      const e = S.episodes[nom];
+      if (vrai) { if (e) { e.n++; e.val = pire(e.val, val); e.fin = j; } else S.episodes[nom] = { nom, n: 1, val, fin: j, morts: 0 }; }
+      else if (e) { finis.push(e); S.episodes[nom] = null; }
+    };
+    for (let j = S.day - M + 1; j <= S.day; j++) {
+      const m = MET.meteo(graine, j), t = (m.max + m.min) / 2;
+      if (m.canicule) { T.canicule += t - t0; T.jours++; }
+      else if (t > t0) T.chaleur += t - t0;
+      else T.froid += (t0 - t) / ecart;
+      T.saison += Math.cos(2 * Math.PI * (j % Y - 20) / Y); // virus de l'hiver, au plus haut vers le 20 janvier
+      T.sorties += (m.humide ? W.sorties.pluie : 1) * Math.pow(W.sorties.par5deg, (t - 12.7) / 5);
+      suivre('canicule', m.canicule, j, m.max, Math.max);
+      suivre('froid', t <= -1, j, m.min, Math.min);
+    }
+    for (const k of ['froid', 'chaleur', 'canicule', 'saison', 'sorties']) T[k] /= M;
+    T.finis = finis;
+    return T;
+  }
+  // Part de risque ajoutée par le temps du mois, selon l'âge, le sexe, la santé et l'entourage
+  function risqueMeteo(T, p, age, seul) {
+    const W = CAL.meteo, a = A.meteo;
+    return {
+      froid: a.froid * T.froid * interpole(W.parAge.points, age, 1),
+      chaleur: T.chaleur ? a.chaleur * T.chaleur * interpole(W.parAge.points, age, 2) : 0,
+      canicule: T.canicule ? a.canicule * T.canicule * palier(W.caniculeParAge.points, age, p.sex === 'F' ? 2 : 1) * (seul ? W.caniculeIsole.valeur : 1) * (p.health < W.caniculeMalade.seuilSante ? W.caniculeMalade.valeur : 1) : 0
+    };
+  }
+  // Canicules et vagues de froid terminées : une ligne dans l'histoire, à la date où l'épisode s'achève
+  function bilanMeteo(S, T) {
+    for (const e of T.finis) {
+      const c = e.nom === 'canicule';
+      if (!c && e.n < 3) continue;
+      const fait = c ? 'Canicule : ' + e.n + ' jours, jusqu\'à ' + Math.round(e.val) + ' °C.' : 'Vague de froid : ' + e.n + ' jours, jusqu\'à ' + Math.round(e.val) + ' °C.';
+      const txt = fait + (!c ? '' : e.morts ? ' ' + e.morts + (e.morts > 1 ? ' habitant·es en meurent.' : ' habitant·e en meurt.') : ' Personne n\'en meurt.');
+      for (const L of [S.history, S.chron]) { let i = L.length; while (i > 0 && L[i - 1].d > e.fin) i--; L.splice(i, 0, L === S.chron ? { d: e.fin, t: txt, id: null } : { d: e.fin, t: txt }); }
+      S.totals[c ? 'canicules' : 'vaguesFroid'] = (S.totals[c ? 'canicules' : 'vaguesFroid'] || 0) + 1;
+    }
+  }
   const sig = x => 1 / (1 + Math.exp(-x));
   const ageOf = (S, p) => ((p.death ?? S.day) - p.birth) / Y;
   const nameOf = p => p.prenom + ' ' + p.nom;
@@ -429,7 +483,7 @@
 
   // Les gens se croisent au travail, à l'école, dans le quartier ; les liens s'usent s'ils ne sont pas entretenus
   function socialize(S, init) {
-    const r = S.r, venues = new Map();
+    const r = S.r, venues = new Map(), quartier = 1 - 0.3 * (S.temps && !init ? S.temps.sorties / A.meteo.sorties : 1);
     const add = (k, p) => { if (!venues.has(k)) venues.set(k, []); venues.get(k).push(p); };
     const alive = S.people.filter(p => p.alive);
     for (const p of alive) {
@@ -440,7 +494,8 @@
       if (ageOf(S, p) < 4) continue;
       const tries = (init ? 1 : 0) + (r() < 0.25 + 0.6 * p.extra ? 1 : 0);
       for (let i = 0; i < tries; i++) {
-        const v = r() < 0.7 ? venueOf(S, p) : 'quartier' + districtOf(p.home);
+        // le quartier compte pour 30 % des rencontres, davantage par beau temps, moins sous la pluie et dans le froid
+        const v = r() < quartier ? venueOf(S, p) : 'quartier' + districtOf(p.home);
         const pool = v && venues.get(v);
         if (!pool || pool.length < 2) continue;
         const q = pool[Math.floor(r() * pool.length)];
@@ -488,11 +543,13 @@
     }
     C.econ = (C.demande.export + C.demande.local + 1) / 3;
 
+    const T = S.temps = tempsDuMois(S);
     socialize(S, false);
     const alive = S.people.filter(p => p.alive);
     const n = alive.length;
     const singles = [];
     for (const p of alive) { monthPerson(S, p, n); if (p.alive && !p.partner && ageOf(S, p) >= 18) singles.push(p); }
+    bilanMeteo(S, T);
 
     // Rencontres amoureuses : l'occasion vient de l'entourage ou du hasard ; chacun choisit parmi les personnes croisées
     // ou préfère rester seul·e, et l'autre doit accepter à son tour
@@ -593,6 +650,13 @@
     if (r() < ill) { const g = 0.1 + r() * 0.25; p.health -= g; ev(S, p, g > 0.25 ? 'Grave maladie.' : (C.epidemie ? 'Attrape la maladie de l\'épidémie.' : 'Tombe malade.')); }
     p.health = clamp(p.health + 0.008, 0.02, healthCap(age));
 
+    // Coup de chaleur ou déshydratation : passages aux urgences, répartis selon la chaleur du mois
+    const T = S.temps, chaud = T.chaleur + T.canicule, UR = CAL.meteo.urgences;
+    if (chaud > 0) {
+      const parAn = UR.parDeces * 4250 / 68e6 * (age >= 75 ? UR.part75 / 0.10 : (1 - UR.part75) / 0.90);
+      if (r() < parAn / 12 * chaud / A.meteo.charge) { p.health = Math.max(0.02, p.health - 0.1 - r() * 0.15); S.totals.urgencesChaleur = (S.totals.urgencesChaleur || 0) + 1; ev(S, p, 'Passe aux urgences : ' + (T.canicule ? 'coup de chaleur pendant la canicule.' : 'déshydratation par forte chaleur.')); }
+    }
+
     // --- Mortalité : loi de Gompertz, modulée par sexe, classe, santé, isolement ---
     // Base : Gompertz calé sur l'espérance de vie INSEE 2023 ; classe : écart cadres-ouvriers INSEE ;
     // santé relative à la normale pour l'âge ; isolement (Holt-Lunstad 2010) ; personnalité (Roberts 2007) ; épidémie (INSEE 2020)
@@ -601,8 +665,24 @@
     h *= Math.exp(2 * (healthCap(age) - p.health));
     if (age >= 18) h *= (ties.length < 2 ? MO.isolementOR.valeur : 1) * rEffect(MO.personnalite.cons, p.cons) * rEffect(MO.personnalite.extra, p.extra) * rEffect(MO.personnalite.nevr, p.nevr);
     if (C.epidemie) h *= 1 + MO.epidemieSurmortalite.valeur;
+    // Saison et météo : le froid, la chaleur et les canicules ajoutent un risque ; le niveau moyen reste calé sur l'espérance de vie
+    const hs = h * (1 + A.meteo.hiver * T.saison), rm = risqueMeteo(T, p, age, ties.length < 2);
+    const hf = hs * rm.froid, hc = hs * rm.chaleur, hk = hs * rm.canicule;
+    h = hs + hf + hc + hk;
+    if (S.obs) {
+      const O = S.obs.meteo || (S.obs.meteo = { h: 0, froid: 0, chaleur: 0, canicule: 0, chaleur75: 0, canBase: 0, charge: 0, sorties: 0, n: 0, mois: new Array(12).fill(0), pm: new Array(12).fill(0) });
+      const mo = Math.floor(((S.day - M / 2) % Y) / Y * 12);
+      O.h += h; O.froid += hf; O.chaleur += hc; O.canicule += hk; if (age >= 75) O.chaleur75 += hc + hk;
+      O.canBase += (hs + hf) * T.jours / M; O.charge += chaud; O.sorties += T.sorties; O.n++; O.mois[mo] += h; O.pm[mo]++;
+    }
     if (S.obs && age >= 30) { const b = hazard(p.sex, p.cls, age); S.obs.hBase = (S.obs.hBase || 0) + b; S.obs.hFinal = (S.obs.hFinal || 0) + h; }
-    if (r() < h / 12) return die(S, p, p.health < 0.4 ? (C.epidemie ? 'épidémie' : 'maladie') : age > 70 ? 'vieillesse' : 'accident');
+    const sort = r() * 12;
+    if (sort < h) {
+      const quoi = sort < hs ? null : sort < hs + hf ? 'froid' : sort < hs + hf + hc ? 'chaleur' : 'canicule';
+      if (quoi) { S.totals[quoi] = (S.totals[quoi] || 0) + 1; if (quoi === 'canicule') { const e = S.episodes.canicule || T.finis.find(x => x.nom === 'canicule'); if (e) e.morts++; } }
+      if (quoi) return die(S, p, quoi === 'froid' ? 'maladie aggravée par le froid' : quoi === 'chaleur' ? 'forte chaleur' : 'canicule');
+      return die(S, p, p.health < 0.4 ? (C.epidemie ? 'épidémie' : 'maladie') : age > 70 ? 'vieillesse' : 'accident');
+    }
 
     // --- Parcours scolaire : l'entourage compte (part des proches diplômés) ---
     if (p.statut === 'enfant' && age >= 18) {
