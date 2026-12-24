@@ -77,11 +77,11 @@ td .row{display:flex;gap:6px;flex-wrap:wrap}
 .v3-haut{position:absolute;left:10px;right:10px;top:10px;display:flex;gap:8px;align-items:flex-start;pointer-events:none}
 .v3-haut>*{pointer-events:auto}
 .v3-heure{background:var(--panel);border-radius:8px;padding:6px 12px;font-size:14px;line-height:1.3;margin-right:auto;pointer-events:none}
-.v3-heure b{font-size:20px;display:block}
+.v3-heure b{font-size:20px;display:block}.v3-heure span{display:block}#v3m{font-weight:600}
 #v3 button{border-color:transparent}
 #v3 button.go{background:#d6127e}
 #v3 button.link{border:0}
-.v3-outils{position:absolute;right:10px;top:66px;display:grid;gap:8px;justify-items:end}
+.v3-outils{position:absolute;right:10px;top:64px;display:grid;gap:8px;justify-items:end}
 .v3-chercher{position:absolute;right:10px;top:66px;width:min(320px,calc(100% - 20px));background:var(--panel);border-radius:8px;padding:10px;z-index:2}
 .v3-chercher .hits{max-height:40vh;overflow:auto}
 .v3-chercher .row{display:flex;gap:8px}
@@ -188,6 +188,7 @@ td .row{display:flex;gap:6px;flex-wrap:wrap}
       <p><b>Hasard.</b> Chaque timeline tire au démarrage un destin secret. Le numéro de ville fixe seulement les habitants de départ ; ensuite les rencontres, les accidents, les récessions et la part de hasard de chaque décision en dépendent. Deux timelines de la même ville divergent. Le passé d'une timeline reste fixe : à la réouverture, la même histoire est rejouée jusqu'au jour courant.</p>
       <p><b>Timeline immuable.</b> Elle est définie par sa ville, sa population, sa vitesse, son destin et son heure de départ. Le jour simulé se déduit de l'heure réelle : pas de pause, pas de modification.</p>
       <p><b>Vue 3D.</b> C'est une autre façon de regarder la même ville : elle lit la simulation sans rien y changer. Chacun va de chez soi à son lieu de journée en suivant les trottoirs, à allure normale, avec parfois des courses, une promenade au parc ou une visite chez un vrai proche ; les enfants de 3 à 10 ans vont à l'école avec un parent. Quand la timeline va vite, seule une partie des journées est donc montrée. Les horaires, les chemins, les sorties et la circulation sont une mise en scène, sans effet sur l'histoire.</p>
+      <p><b>Météo, nuit et week-end en 3D.</b> Le temps de chaque jour est tiré au sort selon le mois, d'après les moyennes 1991-2020 de Nantes (Météo-France). Il change les tenues, l'allure et les sorties : chacun garde, décale ou annule selon son âge, sa santé et sa personnalité. L'envie de sortir suit une étude sur la marche en ville : 32 % de moins par temps de pluie ou de neige, 14 % de plus par tranche de 5 °C. Le travail de nuit et du week-end est réglé sur les chiffres de l'INSEE. La répartition des orages et des brouillards par mois et la fréquence des canicules sont des hypothèses. Rien de tout cela n'agit encore sur la santé ni sur l'histoire de la ville.</p>
       <p><b>Décisions.</b> Les habitants font eux-mêmes leurs grands choix : avoir un enfant, choisir un·e partenaire ou rester seul·e, partir, choisir un emploi parmi plusieurs offres, acheter ou rester locataire, faire des études, rester au foyer, voter. Chacun note ses options en additionnant des raisons (sa situation, ses proches, l'état de la ville) et choisit avec une part de hasard (modèle logit, McFadden 1974). La fiche de chaque habitant montre ses grandes décisions et leurs raisons.</p>
       <p><b>Une société qui se fait elle-même.</b> Seuls viennent de l'extérieur les récessions nationales (4 en 75 ans) et les épidémies (3 en 75 ans). Une récession frappe d'abord les entreprises qui vendent hors de la ville ; commerces et services dépendent, eux, des dépenses des habitants. Pour l'instant cette contagion reste presque nulle dans le modèle, alors qu'on attend 1,6 emploi local perdu par emploi industriel perdu (Moretti 2010) : les chômeurs retrouvent souvent un poste dans le commerce local et gardent une partie de leurs revenus. Tous les 5 ans, les habitants votent pour ou contre plus de bourses d'études, ce qui change l'accès aux études des générations suivantes.</p>
       <p><b>Calibrage.</b> Les probabilités ne sont plus fixées à la main : elles partent de statistiques publiques et d'études (INSEE, DEPP, Céreq, INED, méta-analyses en psychologie). Un script fait tourner des villes de test et ajuste les paramètres internes jusqu'à retrouver l'espérance de vie, la fécondité par âge, la vie en couple et les divorces observés en France.</p>
@@ -216,7 +217,7 @@ td .row{display:flex;gap:6px;flex-wrap:wrap}
   <canvas id="cv3" tabindex="0" aria-label="Ville en 3D. Flèches ou ZQSD pour avancer, E pour monter, A pour descendre, glisser pour regarder, cliquer sur un habitant pour ouvrir sa fiche."></canvas>
   <div class="v3-etq" id="v3etq"></div>
   <div class="v3-haut">
-    <div class="v3-heure"><b id="v3h"></b><span id="v3d"></span></div>
+    <div class="v3-heure"><b id="v3h"></b><span id="v3d"></span><span id="v3m"></span></div>
     <button id="v3chercher" aria-expanded="false">Chercher</button>
     <button id="v3fermer">Plan</button>
   </div>
@@ -483,12 +484,16 @@ addEventListener('hashchange', route3);
 $('ouvrir3d').addEventListener('click', () => { location.hash = 'ville-3d'; ouvrir3(); });
 const quitter3 = () => { location.hash = 'plan'; fermer3(); };
 $('v3fermer').addEventListener('click', quitter3); $('v3msgB').addEventListener('click', quitter3);
+const SEMAINE = ['lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.', 'dim.'];
 const heureTxt = h => String(Math.floor(h) % 24).padStart(2, '0') + 'h' + String(Math.floor(h % 1 * 6) * 10).padStart(2, '0');
 function image3(s, now) {
   const behind = s.S.day < targetDay(s.def, now);
   vue3.ville(s.S, s.def); vue3.image(performance.now(), behind);
-  const h = vue3.heure(), t = heureTxt(h) + '|' + s.S.day + behind;
-  if (t !== heure3) { heure3 = t; $('v3h').textContent = t.slice(0, 5); $('v3d').textContent = gameDate(s.S.day) + (behind ? ' · recalcul en cours' : ''); }
+  const j = vue3.date(), t = heureTxt(vue3.heure()) + '|' + j + '|' + vue3.ciel() + behind;
+  if (t !== heure3) {
+    heure3 = t; $('v3h').textContent = t.slice(0, 5); $('v3m').textContent = vue3.ciel();
+    $('v3d').textContent = SEMAINE[j % 7] + ' ' + gameDate(j) + (behind ? ' · recalcul en cours' : '');
+  }
 }
 function choisir3(id) { info3 = null; plus3 = false; sel = id; view = 'fiche'; vue3.choisir(id); fiche3(); }
 function fermerFiche3() { info3 = null; sel = null; if (vue3) { vue3.suivre(null); vue3.choisir(null); } fiche3(); }
@@ -702,7 +707,7 @@ function removeTl(id) {
 
 // ---------- Création ----------
 $('fSeed').value = 1 + Math.floor(Math.random() * 99999);
-$('sources').innerHTML = Object.values(window.CAL.SRC).map(x => '<li><a href="' + esc(x.url) + '">' + esc(x.titre) + '</a></li>').join('');
+$('sources').innerHTML = [...Object.values(window.CAL.SRC), ...window.Ville3D.SOURCES].map(x => '<li><a href="' + esc(x.url) + '">' + esc(x.titre) + '</a></li>').join('');
 $('fSpeed').addEventListener('change', () => { $('customBox').hidden = $('fSpeed').value !== 'custom'; });
 $('form').addEventListener('submit', e => {
   e.preventDefault();

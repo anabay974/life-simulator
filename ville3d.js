@@ -9,7 +9,7 @@
   const VX = [12, 70, 128, 185, 236, 287, 339, 390, 449, 508, 567, 625]; // rues nord-sud
   const HZ = [25, 74, 122, 171, 220, 269, 318, 366, 415];                // rues est-ouest
   const CHAUSSEE = 4, TROTTOIR = 6.6, PAS = 5.3; // demi-chaussée, bord extérieur du trottoir, axe de marche
-  const JOUR_S = 900;                          // une journée montrée dure 15 minutes réelles
+  const JOUR_S = 1080;                         // une journée montrée dure 18 minutes réelles
 
   const clamp = (v, a, b) => v < a ? a : v > b ? b : v;
   const lerp = (a, b, k) => a + (b - a) * k;
@@ -20,9 +20,9 @@
   // ---------- Horloge de la scène ----------
   // Les heures de trajet durent plus longtemps que la nuit et le milieu de journée,
   // pour que chacun ait le temps de marcher à allure normale.
-  const REPERES = [[0, 0], [5.5, 30], [9, 440], [15.5, 540], [20.5, 850], [24, 900]]; // [heure, secondes]
+  const REPERES = [[0, 0], [5.5, 60], [9, 470], [15.5, 570], [20.5, 880], [24, 1080]]; // [heure, secondes]
   function horloge(ratio) {
-    const synchro = ratio <= 4, lineaire = ratio <= 1;
+    const synchro = ratio <= 3, lineaire = ratio <= 1;
     const L = synchro ? 3600 / ratio : JOUR_S;
     const k = L / JOUR_S;
     const interp = (x, i, j) => { for (let n = 1; n < REPERES.length; n++) if (x <= REPERES[n][i]) { const a = REPERES[n - 1], b = REPERES[n]; return a[j] + (b[j] - a[j]) * (x - a[i]) / (b[i] - a[i]); } return REPERES[REPERES.length - 1][j]; };
@@ -32,6 +32,48 @@
       heure: t => lineaire ? t / L * 24 : interp(t / k, 1, 0)
     };
   }
+
+  // ---------- Météo ----------
+  // Tirée au sort par jour simulé, toujours la même pour une date et une timeline données.
+  // Moyennes mensuelles 1991-2020 de Nantes-Bouguenais (Météo-France) : climat océanique d'une ville portuaire.
+  const SOURCES = [
+    { titre: 'Météo-France, fiche climatologique de Nantes-Bouguenais, moyennes 1991-2020 (météo de la vue 3D)', url: 'https://object.files.data.gouv.fr/meteofrance/data/synchro_ftp/REF_STATION/FICHECLIM_44020001.pdf' },
+    { titre: 'Tutiempo, Nantes, jours d\'orage et de brouillard 2000-2024 (vue 3D)', url: 'https://fr.tutiempo.net/climat/ws-72220.html' },
+    { titre: 'Nantes Métropole, seuils de canicule en Loire-Atlantique (vue 3D)', url: 'https://metropole.nantes.fr/actualites/ilot-de-chaleur-canicule-le-lexique-qui-donne-chaud' },
+    { titre: 'INSEE, Organisation du temps de travail 2025, travail de nuit et du week-end (vue 3D)', url: 'https://www.insee.fr/fr/statistiques/8733073' },
+    { titre: 'De Montigny, Ling et Zacharias, effet de la météo sur la marche en ville (vue 3D)', url: 'https://www.mcgill.ca/channels/news/walk-or-not-walk-question-175296' }
+  ];
+  const CLIMAT = {
+    tx: [9.3, 10.5, 13.5, 16.2, 19.6, 23, 25.1, 25.4, 22.4, 17.6, 12.9, 9.8], tn: [3.4, 3, 4.9, 6.6, 9.8, 12.7, 14.3, 14.2, 11.8, 9.5, 5.9, 3.7],
+    pluie: [12.5, 10.6, 9.4, 9.7, 9.6, 7.6, 7.1, 7.2, 7.8, 11.8, 13, 13.5], forte: [2.6, 1.9, 1.6, 1.8, 1.9, 1, 1.1, 1.6, 2, 3, 3.1, 3.6],
+    vent: [6.3, 5.5, 4.7, 4.3, 2.7, 1.7, 1.1, 1.2, 1.7, 3.5, 3.8, 6.3], neige: [1.3, 2, 0.3, 0, 0, 0, 0, 0, 0, 0, 0.3, 0.9],
+    soleil: [72.6, 102.3, 147.3, 182.7, 203.4, 213.1, 229, 232.6, 198.7, 122.7, 91.3, 77.6],
+    // totaux annuels sourcés (13,7 et 54,4 jours) ; leur répartition par mois est une hypothèse
+    orage: [0.2, 0.2, 0.4, 1, 2.2, 2.5, 2.4, 2.4, 1.3, 0.6, 0.3, 0.2], brouillard: [7.5, 5.5, 4, 2.5, 2, 1.6, 1.5, 2.6, 5, 7.5, 7.4, 7.3]
+  };
+  const soleilDu = jour => { const c = Math.cos((jour % 365 - 10) / 365 * 6.28318); return { lever: 7.5 + 1.3 * c, coucher: 19.7 - 2.4 * c }; };
+  function meteo(graine, jour) {
+    const al = k => hash(graine + jour * 7919 + k * 104729), an = Math.floor(jour / 365), doy = jour % 365, x = doy / 30.42, m = Math.min(11, Math.floor(x)), nj = 30.42;
+    const v = (x + 11.5) % 12, i = Math.floor(v), entre = l => lerp(l[i], l[(i + 1) % 12], v - i);
+    // écart à la normale : varie lentement d'un jour à l'autre
+    const g = (n, k) => (hash(graine + n * 6151 + k) + hash(graine + n * 3571 + k * 7 + 1) + hash(graine + n * 9973 + k * 3 + 2) - 1.5) * 2;
+    const q = jour / 5, qi = Math.floor(q), ecart = lerp(g(qi, 1), g(qi + 1, 1), q - qi) * 4.6 + g(jour, 5) * 1.6;
+    let canicule = false; // au moins 3 jours au-dessus de 34 °C et 3 nuits au-dessus de 20 °C ; environ un épisode tous les deux ans (hypothèse)
+    if (doy >= 170 && doy < 250) { const b = Math.floor(doy / 10), c = hash(graine + an * 8101 + b * 977), j = doy % 10; if (c < 0.06) canicule = j >= 2 && j < 5 + Math.floor(c / 0.06 * 3); }
+    const pP = CLIMAT.pluie[m] / nj, humide = !canicule && al(1) < pP, neige = humide && al(2) < CLIMAT.neige[m] / CLIMAT.pluie[m], orage = humide && !neige && al(3) < CLIMAT.orage[m] / CLIMAT.pluie[m];
+    const forte = orage || al(4) < CLIMAT.forte[m] / CLIMAT.pluie[m], pv = CLIMAT.vent[m] / nj, vent = !canicule && al(5) < (humide ? pv * 1.4 : pv * (1 - 1.4 * pP) / (1 - pP));
+    const brouillard = !humide && !vent && !canicule && al(6) < CLIMAT.brouillard[m] / nj / ((1 - pP) * (1 - pv)), sj = soleilDu(jour), part = CLIMAT.soleil[m] / nj / (sj.coucher - sj.lever);
+    const couvert = canicule ? 0.05 : humide ? (forte ? 1 : 0.85) : al(7) < part * 1.35 ? 0.12 + al(8) * 0.2 : 0.5 + al(8) * 0.3;
+    let max = entre(CLIMAT.tx) + ecart + (humide ? -1.2 : 0.6), min = entre(CLIMAT.tn) + ecart * 0.7 + (couvert > 0.5 ? 0.8 : -0.8);
+    if (canicule) { max = 34.5 + al(9) * 3.5; min = 20.3 + al(10) * 2; } else max = Math.min(max, 33.9);
+    if (neige) { max = Math.min(max, 1.5 + al(9)); min = Math.min(min, -1.5); } if (min > max - 2) min = max - 2;
+    const plages = [];
+    if (orage) { const d = 15 + al(11) * 4; plages.push([d, d + 1.5 + al(12) * 2]); }
+    else if (humide) { if (al(11) < 0.35 || neige) plages.push([5 + al(12) * 4, 17 + al(13) * 6]); else { const d = 6 + al(12) * 8; plages.push([d, d + 1.5 + al(13) * 3.5]); if (al(14) < 0.5) plages.push([d + 6, d + 7.5 + al(15) * 2]); } }
+    return { jour, humide, neige, orage, forte, vent, brouillard, couvert, canicule, max, min, plages, lever: sj.lever, coucher: sj.coucher };
+  }
+  const averse = (m, h) => { let x = 0; for (const [a, b] of m.plages) x = Math.max(x, Math.min(lisse(a - 0.3, a + 0.3, h), 1 - lisse(b - 0.3, b + 0.3, h))); return x * (m.forte ? 1 : 0.6); };
+  const temperature = (m, h) => { const k = h < m.lever ? 0.12 : h < 15 ? (h - m.lever) / (15 - m.lever) : 1 - (h - 15) / 14; return lerp(m.min, m.max, clamp(Math.sin(clamp(k, 0, 1) * 1.5708), 0, 1)); };
 
   function monter(canvas, opts) {
     const T = root.THREE, E = opts.E;
@@ -351,7 +393,26 @@
       scene.add(g);
     }
 
-    const matVille = new T.MeshLambertMaterial({ vertexColors: true });
+    // La neige se dépose sur ce qui regarde vers le haut ; le vent balance le feuillage
+    const uNeige = { value: 0 }, uVent = { value: 0 }, uTemps = { value: 0 };
+    function exposer(mat, balance) {
+      mat.onBeforeCompile = s => {
+        s.uniforms.uNeige = uNeige; s.uniforms.uVent = uVent; s.uniforms.uTemps = uTemps;
+        s.vertexShader = 'varying float vHaut;uniform float uVent,uTemps;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+          mat3 base3 = mat3(modelMatrix);
+          #ifdef USE_INSTANCING
+            base3 = base3 * mat3(instanceMatrix);
+            ${balance ? 'float ph = instanceMatrix[3].x * .13 + instanceMatrix[3].z * .17; transformed.xz += vec2(sin(uTemps * 2.3 + ph), sin(uTemps * 1.7 + ph)) * uVent * (transformed.y + 1.9) * .11;' : ''}
+          #endif
+          vHaut = normalize(base3 * normal).y;`);
+        s.fragmentShader = 'varying float vHaut;uniform float uNeige;\n' + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
+          float clair = dot(diffuseColor.rgb, vec3(.33));
+          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86, .9, .95), uNeige * smoothstep(.35, .75, vHaut) * (.4 + .6 * smoothstep(.09, .2, clair)));`);
+      };
+      mat.customProgramCacheKey = () => 'expose' + !!balance; return mat;
+    }
+    scene.traverse(o => { if (o.isMesh && o !== mer) exposer(o.material); });
+    const matVille = exposer(new T.MeshLambertMaterial({ vertexColors: true }));
     for (const s of secteurs.values()) {
       const g = new T.BufferGeometry();
       g.setAttribute('position', new T.Float32BufferAttribute(s.p, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(s.n, 3)); g.setAttribute('color', new T.Float32BufferAttribute(s.c, 3));
@@ -379,8 +440,8 @@
     const feuillus = arbres.filter(a => !a.pin), pins = arbres.filter(a => a.pin);
     const vert = (m, i, h) => m.setColorAt(i, C.setHSL(0.25 + h * 0.06, 0.36 + h * 0.12, 0.3 + h * 0.12));
     repete(new T.CylinderGeometry(0.16, 0.24, 2.4, 5), new T.MeshLambertMaterial({ color: 0x7a5a40 }), arbres.length, (i, m) => { const a = arbres[i]; poseM(m, i, a.x, 1.1 * a.t, a.z, 0, a.t, a.t, a.t); }, true);
-    const feuillages = repete(new T.IcosahedronGeometry(1.9, 1), mou(), feuillus.length, (i, m) => { const a = feuillus[i], h = hash(i * 3 + 8); poseM(m, i, a.x, 3.7 * a.t, a.z, h * 6, a.t, a.t * (0.95 + h * 0.4), a.t); vert(m, i, h); }, true);
-    repete(new T.ConeGeometry(1.7, 5.6, 7), mou(), pins.length, (i, m) => { const a = pins[i], h = hash(i * 3 + 9); poseM(m, i, a.x, 4.4 * a.t, a.z, h * 6, a.t, a.t, a.t); m.setColorAt(i, C.setHSL(0.36, 0.3, 0.22 + h * 0.08)); }, true);
+    const feuillages = repete(new T.IcosahedronGeometry(1.9, 1), exposer(mou(), true), feuillus.length, (i, m) => { const a = feuillus[i], h = hash(i * 3 + 8); poseM(m, i, a.x, 3.7 * a.t, a.z, h * 6, a.t, a.t * (0.95 + h * 0.4), a.t); vert(m, i, h); }, true);
+    repete(new T.ConeGeometry(1.7, 5.6, 7), exposer(mou(), true), pins.length, (i, m) => { const a = pins[i], h = hash(i * 3 + 9); poseM(m, i, a.x, 4.4 * a.t, a.z, h * 6, a.t, a.t, a.t); m.setColorAt(i, C.setHSL(0.36, 0.3, 0.22 + h * 0.08)); }, true);
     repete(new T.BoxGeometry(1.75, 0.62, 4.1), new T.MeshLambertMaterial(), voitures.length, (i, m) => { const v = voitures[i]; poseM(m, i, v.x, 0.68, v.z, v.a, 1, 1, 1); m.setColorAt(i, C.set(v.c)); }, true);
     repete(new T.BoxGeometry(1.55, 0.6, 2.1), new T.MeshLambertMaterial({ color: 0x26343d }), voitures.length, (i, m) => { const v = voitures[i]; poseM(m, i, v.x - Math.sin(v.a) * 0.25, 1.26, v.z - Math.cos(v.a) * 0.25, v.a, 1, 1, 1); }, false);
 repete(new T.CylinderGeometry(0.33, 0.33, 0.24, 10).rotateZ(Math.PI / 2), new T.MeshLambertMaterial({ color: 0x1b1f22 }), voitures.length * 4, (i, m) => { // roues
@@ -411,12 +472,62 @@ repete(new T.CylinderGeometry(0.33, 0.33, 0.24, 10).rotateZ(Math.PI / 2), new T.
     const nuages = repete(new T.IcosahedronGeometry(1, 1), matNuage, 48, () => {}, false);
     const mouettes = (() => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute([0, 0, 0.35, 0, 0, -0.35, 1.5, 1, -0.25, 0, 0, 0.35, -1.5, 1, -0.25, 0, 0, -0.35], 3)); return repete(g, new T.MeshBasicMaterial({ color: 0xf6f6f2, side: T.DoubleSide }), 12, () => {}, false); })();
     function ambiance() {
-      for (let i = 0; i < 48; i++) { const n = i >> 2, j = i & 3, x = ((hash(n * 7 + 1) * 1900 + temps * 2.2) % 1900) - 640, r = 16 + hash(n * 5) * 16, w = r * (1 - j * 0.17); poseM(nuages, i, x + (j - 1.5) * r * 1.15, 190 + hash(n * 3) * 60 + (j & 1) * r * 0.25, hash(n * 11 + 2) * 1500 - 560, i, w * 1.3, w * 0.55, w); }
-      nuages.instanceMatrix.needsUpdate = true; matNuage.emissive.setHex(0x8a96a0).multiplyScalar(1 - nuit * 0.93);
-      mouettes.visible = nuit < 0.7;
+      const gros = 0.35 + temps3.couvert * 2.1, houle = 1 + temps3.vent * 2;
+      for (let i = 0; i < 48; i++) { const n = i >> 2, j = i & 3, x = ((hash(n * 7 + 1) * 1900 + temps * 2.2) % 1900) - 640, r = 16 + hash(n * 5) * 16, w = r * (1 - j * 0.17); poseM(nuages, i, x + (j - 1.5) * r * 1.15, 190 + hash(n * 3) * 60 + (j & 1) * r * 0.25, hash(n * 11 + 2) * 1500 - 560, i, w * 1.3 * gros, w * 0.55 * gros, w * gros); }
+      nuages.instanceMatrix.needsUpdate = true; matNuage.emissive.setHex(0x8a96a0).multiplyScalar((1 - nuit * 0.93) * (1 - temps3.couvert * 0.45)); matNuage.color.setScalar(1 - temps3.couvert * 0.35);
+      mouettes.visible = nuit < 0.7 && temps3.pluie < 0.3 && temps3.brume < 0.6;
       for (let i = 0; i < 12; i++) { const a = temps * (0.16 + hash(i) * 0.12) + i * 1.7, r = 16 + hash(i * 3 + 1) * 34, k = 0.9; poseM(mouettes, i, cote + 14 + Math.cos(a) * r, 20 + hash(i * 5) * 16 + Math.sin(a * 2) * 2, 250 + (i % 3) * 55 + Math.sin(a) * r, -a, k, k * (0.35 + Math.sin(temps * 7 + i * 2) * 0.45), k); }
       mouettes.instanceMatrix.needsUpdate = true;
-      voiliers.forEach((g, i) => { g.position.y = -1.6 + Math.sin(temps * 0.9 + i) * 0.18; g.rotation.z = Math.sin(temps * 0.7 + i * 2) * 0.05; });
+      voiliers.forEach((g, i) => { g.position.y = -1.6 + Math.sin(temps * 0.9 + i) * 0.18 * houle; g.rotation.z = Math.sin(temps * 0.7 + i * 2) * 0.05 * houle; });
+    }
+
+    // ---------- Pluie, neige, flaques, éclairs ----------
+    // Les gouttes suivent la caméra ; tout le mouvement est calculé par la carte graphique.
+    const uChute = { uT: { value: 0 }, uCam: { value: new T.Vector3() }, uDerive: { value: 0 }, uForce: { value: 0 }, uTeinte: { value: new T.Color(0xcfe0ea) }, uEchelle: { value: 1 } };
+    function chute(n, geo, fragment, vitesse, traits) {
+      const p = [], bout = [], rang = [];
+      for (let i = 0; i < n; i++) for (let b = 0; b < (traits ? 2 : 1); b++) { p.push(hash(i * 3 + 1) * 40, hash(i * 5 + 2) * 26, hash(i * 7 + 3) * 40); bout.push(b); rang.push(i / n); }
+      geo.setAttribute('position', new T.Float32BufferAttribute(p, 3)); geo.setAttribute('bout', new T.Float32BufferAttribute(bout, 1)); geo.setAttribute('rang', new T.Float32BufferAttribute(rang, 1));
+      const mat = new T.ShaderMaterial({ transparent: true, depthWrite: false, fog: false, uniforms: uChute, fragmentShader: 'uniform vec3 uTeinte;varying float vA;void main(){' + fragment + '\n#include <colorspace_fragment>\n}',
+        vertexShader: `attribute float bout,rang;uniform float uT,uDerive,uForce,uEchelle;uniform vec3 uCam;varying float vA;void main(){
+          float v=${vitesse.toFixed(1)}*(.85+rang*.3);vec3 q=position-vec3(-uDerive*uT*${traits ? '1.' : '.5'},v*uT,0.);${traits ? '' : 'q.x+=sin(uT*.9+rang*60.)*.9;q.z+=cos(uT*.7+rang*40.)*.9;'}
+          vec3 b=vec3(40.,26.,40.);vec3 w=mod(q-uCam+b*.5,b)-b*.5+uCam;${traits ? 'w+=bout*vec3(-uDerive*.03,.75,0.);' : ''}
+          vec4 e=viewMatrix*vec4(w,1.);gl_Position=projectionMatrix*e;gl_PointSize=uEchelle*13./max(1.,-e.z*.35);
+          vA=step(rang,uForce)*step(.1,w.y)*(1.-smoothstep(12.,20.,length(w-uCam)));}` });
+      const o = traits ? new T.LineSegments(geo, mat) : new T.Points(geo, mat); o.frustumCulled = false; o.visible = false; scene.add(o); return o;
+    }
+    const gouttes = chute(1500, new T.BufferGeometry(), 'gl_FragColor=vec4(uTeinte,vA*.62);', 24, true);
+    const flocons = chute(1300, new T.BufferGeometry(), 'float d=length(gl_PointCoord-.5);if(d>.5)discard;gl_FragColor=vec4(uTeinte,vA*.92*(1.-smoothstep(.3,.5,d)));', 1.7, false);
+    const matFlaque = new T.MeshBasicMaterial({ color: 0x9fb4c0, transparent: true, opacity: 0, depthWrite: false });
+    const flaques = repete(new T.CircleGeometry(1, 12).rotateX(-Math.PI / 2), matFlaque, 150, (i, m) => {
+      const ew = i % 2, a = hash(i * 3 + 11), b = hash(i * 5 + 17), c = hash(i * 7 + 23), bord = c < 0.5 ? -3 : 3; // le long des caniveaux
+      const x = ew ? lerp(VX[0], VX[11], a) : VX[Math.floor(b * 12)] + bord, z = ew ? HZ[Math.floor(b * 9)] + bord : lerp(HZ[0], HZ[8], a);
+      poseM(m, i, x, 0.035, z, 0, ew ? 1 + c * 2 : 0.5 + c * 0.4, 1, ew ? 0.5 + c * 0.4 : 1 + c * 2);
+    }, false);
+    const eclair = new T.Line(new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(new Float32Array(30), 3)), new T.LineBasicMaterial({ color: 0xf4f0ff, fog: false, transparent: true }));
+    eclair.frustumCulled = false; eclair.visible = false; scene.add(eclair);
+    const calme = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    let lueur = 0, prochain = 6;
+    // État du ciel à l'instant montré
+    const temps3 = { pluie: 0, neige: 0, brume: 0, couvert: 0, vent: 0, temp: 15, sol: 0, mouille: 0 };
+    function ciel3(h, dt) {
+      const m = temps3.m, a = averse(m, h), x = temps3;
+      x.pluie = m.neige ? 0 : a; x.neige = m.neige ? a : 0; x.vent = m.vent ? 1 : m.orage ? lerp(0.2, 0.8, a) : 0.2; x.temp = temperature(m, h);
+      x.brume = m.brouillard ? lerp(1, m.max < 11 ? 0.45 : 0.1, lisse(9, 12, h)) : 0;
+      x.couvert = m.humide ? lerp(m.couvert * 0.62, m.couvert, m.neige ? 1 : Math.min(1, a / 0.6)) : Math.max(m.couvert, x.brume * 0.8);
+      x.sol = m.neige ? lisse(m.plages[0][0], m.plages[0][0] + 4, h) * 0.95 : temps3.veille; // la neige d'hier tient s'il fait froid
+      let s = 0; if (!m.neige) for (const [d, f] of m.plages) if (h > d) s = Math.max(s, Math.min(1, (h - d) * 1.5) * (1 - lisse(f, f + 3, h))); x.mouille = s;
+      uNeige.value = x.sol; uVent.value = x.vent * x.vent; uTemps.value = temps;
+      uChute.uT.value = temps % 600; uChute.uCam.value.copy(cam.position); uChute.uDerive.value = 1 + x.vent * 7; uChute.uForce.value = a; uChute.uEchelle.value = rendu.getPixelRatio() * H / 700;
+      uChute.uTeinte.value.set(m.neige ? 0xffffff : 0xcfe0ea).multiplyScalar(lerp(1, 0.55, nuit));
+      gouttes.visible = x.pluie > 0.02; flocons.visible = x.neige > 0.02;
+      matVille.color.setScalar(1 - x.mouille * 0.24); matFlaque.opacity = x.mouille * 0.55; flaques.visible = x.mouille > 0.02; matFlaque.color.copy(uCiel.bas.value).lerp(uCiel.haut.value, 0.4);
+      lueur = Math.max(0, lueur - dt * 2.2);
+      if (m.orage && a > 0.4 && (prochain -= dt) < 0) { // un éclair doux, jamais plus d'un toutes les 8 secondes
+        prochain = 8 + Math.random() * 12; lueur = calme ? 0 : 1; const d = cam.getWorldDirection(P3), g = Math.atan2(d.x, d.z) + (Math.random() - 0.5) * 0.9, p = eclair.geometry.attributes.position; let ex = cam.position.x + Math.sin(g) * 420, ez = cam.position.z + Math.cos(g) * 420;
+        for (let i = 0; i < 10; i++) { p.setXYZ(i, ex, 200 - i * 21, ez); ex += (Math.random() - 0.5) * 30; ez += (Math.random() - 0.5) * 30; } p.needsUpdate = true;
+      }
+      eclair.visible = lueur > 0.35; eclair.material.opacity = lueur;
     }
 
     // ---------- Circulation ----------
@@ -441,7 +552,7 @@ repete(new T.CylinderGeometry(0.33, 0.33, 0.24, 10).rotateZ(Math.PI / 2), new T.
         const devant = (x, z, demi) => { const rx = x - v.x, rz = z - v.z, av = rx * v.dx + rz * v.dz; return av > 0 && av < 14 && Math.abs(rx * v.dz - rz * v.dx) < demi ? av : 99; };
         for (const a of agents.values()) if (a.vu && a.etat === 'marche') libreDevant = Math.min(libreDevant, devant(a.rx, a.rz, 1.7) - 3.4);
         if (v.attente < 6) for (let j = 0; j < nR; j++) if (j !== i) { const b = roulantes[j], meme = b.dx * v.dx + b.dz * v.dz > 0.5; if (meme || j < i) libreDevant = Math.min(libreDevant, devant(b.x, b.z, meme ? 1.5 : 2.6) - 6); }
-        const but = clamp(libreDevant * 0.9, 0, v.vmax * (Math.hypot(q[0] - v.x, q[1] - v.z) < 3 ? 0.6 : 1));
+        const but = clamp(libreDevant * 0.9, 0, v.vmax * (1 - 0.3 * Math.max(temps3.sol, temps3.brume, temps3.pluie * 0.7)) * (Math.hypot(q[0] - v.x, q[1] - v.z) < 3 ? 0.6 : 1));
         v.v += clamp(but - v.v, -11 * dt, 3 * dt); v.attente = v.v < 0.2 ? v.attente + dt : Math.max(0, v.attente - dt * 3);
         let d = Math.max(0, v.v) * dt;
         while (d > 0) { q = v.pts[(v.i + 1) % v.pts.length]; const dx = q[0] - v.x, dz = q[1] - v.z, l = Math.hypot(dx, dz); if (l <= d) { v.x = q[0]; v.z = q[1]; v.i = (v.i + 1) % v.pts.length; d -= l; } else { v.x += dx / l * d; v.z += dz / l * d; d = 0; v.vx = dx / l; v.vz = dz / l; } }
@@ -452,7 +563,7 @@ repete(new T.CylinderGeometry(0.33, 0.33, 0.24, 10).rotateZ(Math.PI / 2), new T.
         poseM(rPhares, i, v.x + s * 2.06, 0.76, v.z + c * 2.06, a, 1, 1, 1); poseM(rFeux, i, v.x - s * 2.06, 0.76, v.z - c * 2.06, a, 1, 1, 1);
       }
       for (const m of [rCaisse, rCabine, rRoues, rPhares, rFeux]) m.instanceMatrix.needsUpdate = true;
-      matPhare.color.set(0xb9c0c0).lerp(C.set(0xfff2c4), nuit);
+      matPhare.color.set(0xb9c0c0).lerp(C.set(0xfff2c4), Math.max(nuit, temps3.brume, temps3.pluie));
     }
 
     // ---------- Ciel et lumière ----------
@@ -473,40 +584,46 @@ repete(new T.CylinderGeometry(0.33, 0.33, 0.24, 10).rotateZ(Math.PI / 2), new T.
     const CJ = { hautN: new T.Color(0x0b1733), hautJ: new T.Color(0x3f8fc9), basN: new T.Color(0x24375a), basJ: new T.Color(0xcfe6ee), basA: new T.Color(0xf6b27c), solJ: new T.Color(0xfff1d8), solA: new T.Color(0xffa257), hemN: new T.Color(0x6f8fd0), hemJ: new T.Color(0xffffff) };
     let nuit = 0;
     function lumiere(h, foc) {
-      const a = (h - 6.2) / 13.6 * Math.PI, elev = Math.sin(a), jour = lisse(-0.12, 0.22, elev), aube = lisse(-0.2, 0.05, elev) * (1 - lisse(0.08, 0.5, elev));
+      const m = temps3.m, cv = temps3.couvert, br = temps3.brume, a = clamp((h - m.lever) / (m.coucher - m.lever) * Math.PI, -1.5708, 4.7124), elev = Math.sin(a), jour = lisse(-0.12, 0.22, elev), aube = lisse(-0.2, 0.05, elev) * (1 - lisse(0.08, 0.5, elev));
       nuit = 1 - jour;
       uCiel.haut.value.lerpColors(CJ.hautN, CJ.hautJ, jour);
-      uCiel.bas.value.lerpColors(CJ.basN, CJ.basJ, jour).lerp(CJ.basA, aube * 0.75);
+      uCiel.bas.value.lerpColors(CJ.basN, CJ.basJ, jour).lerp(CJ.basA, aube * 0.75 * (1 - cv));
+      const gris = Math.max(lisse(0.2, 0.85, cv), br), sombre = 1 - temps3.pluie * 0.32; // ciel bouché
+      C.set(0xb3bfc6).multiplyScalar(sombre * lerp(0.09, 1, jour)); uCiel.haut.value.lerp(C, gris * 0.92); C.set(0xc9d1d4).multiplyScalar(sombre * lerp(0.13, 1, jour)); uCiel.bas.value.lerp(C, gris);
+      if (m.canicule) uCiel.bas.value.lerp(C.set(0xf3dfb4).multiplyScalar(lerp(0.15, 1, jour)), 0.45);
+      if (lueur) { C.set(0xdcd8ff); uCiel.haut.value.lerp(C, lueur * 0.45); uCiel.bas.value.lerp(C, lueur * 0.45); }
       const y = Math.max(elev, 0.22); // les ombres restent d'une longueur raisonnable
       P3.set(Math.cos(a), y, 0.5).normalize();
-      uCiel.soleil.value.set(Math.cos(a), elev, 0.5).normalize(); uCiel.eclat.value.copy(CJ.solA).lerp(CJ.solJ, jour).multiplyScalar(lisse(-0.15, 0.05, elev));
-      soleil.intensity = 2.7 * lisse(0, 0.25, elev) + 0.001; soleil.color.lerpColors(CJ.solA, CJ.solJ, lisse(0.05, 0.5, elev));
+      uCiel.soleil.value.set(Math.cos(a), elev, 0.5).normalize(); uCiel.eclat.value.copy(CJ.solA).lerp(CJ.solJ, jour).multiplyScalar(lisse(-0.15, 0.05, elev) * (1 - gris));
+      soleil.intensity = 2.7 * lisse(0, 0.25, elev) * (1 - Math.min(1, gris * 1.05) * 0.9) + 0.001; soleil.color.lerpColors(CJ.solA, CJ.solJ, lisse(0.05, 0.5, elev));
       const pas = 170 / soleil.shadow.mapSize.x * 4, fx = Math.round(foc.x / pas) * pas, fz = Math.round(foc.z / pas) * pas;
       soleil.target.position.set(fx, 0, fz); soleil.position.set(fx + P3.x * 230, P3.y * 230, fz + P3.z * 230);
-      hemi.intensity = lerp(1.15, 1.75, jour); hemi.color.lerpColors(CJ.hemN, CJ.hemJ, jour); hemi.groundColor.set(0x8a8a70).multiplyScalar(lerp(0.45, 1, jour));
-      scene.fog.color.copy(uCiel.bas.value);
-      etoiles.material.opacity = nuit * 0.9; etoiles.visible = nuit > 0.02;
+      hemi.intensity = lerp(1.15, 1.75 + gris * 0.55 - temps3.pluie * 0.45, jour) + lueur * 1.2; hemi.color.lerpColors(CJ.hemN, CJ.hemJ, jour); hemi.groundColor.set(0x8a8a70).multiplyScalar(lerp(0.45, 1, jour));
+      scene.fog.color.copy(uCiel.bas.value); const voile = Math.max(temps3.pluie * 0.45, temps3.neige * 0.75);
+      scene.fog.near = lerp(lerp(220, 60, voile), 4, br); scene.fog.far = lerp(lerp(900, 420, voile), 95, Math.sqrt(br));
+      etoiles.material.opacity = nuit * 0.9 * (1 - Math.min(1, gris * 1.2)); etoiles.visible = nuit > 0.02;
       matHalo.opacity = nuit * 0.55; halos.visible = nuit > 0.02;
       matLampe.color.set(0xd8dcda).lerp(C.set(0xffd993), nuit);
       mer.material.color.set(0x2f86a6).lerp(C.set(0x3f5f86), nuit);
     }
     const V_JOUR = new T.Color(0x57788a), V_CLAIR = new T.Color(0x9fc3cf), V_NUIT = new T.Color(0x121d2e), V_ALLUME = new T.Color(0xffcf7a);
     let vitresA = -1;
+    const NUIT = new Set(['Hôpital', 'Usine Delmas', 'Port']); // lieux ouverts la nuit
     function fenetres(h, force) {
       const cle = Math.floor(h * 3) + Math.round(nuit * 12) * 100;
       if (cle === vitresA && !force) return; vitresA = cle;
       for (let i = 0; i < vitres.length; i++) {
         const v = vitres[i], r = hash(i * 13 + 5), s = v.site; let on;
-        if (s.type === 'maison') on = s.charge > 0 && (h > 17 && h < 21.6 + r * 2.2 ? r < 0.75 : h < 7.8 && h > 5.6 + r ? r < 0.5 : false);
-        else on = v.tjs || (s.nom === 'Hôpital' ? r < 0.55 : h > 6.5 && h < 19.5 ? r < 0.7 : r < 0.08);
-        C.copy(r < 0.25 ? V_CLAIR : V_JOUR).lerp(V_NUIT, nuit); if (on) C.lerp(V_ALLUME, Math.max(nuit, 0.12));
+        if (s.type === 'maison') on = s.charge > 0 && (h > 17 && h < 21.6 + r * 2.2 ? r < 0.75 : h < 9 && h > 5.6 + r ? r < 0.5 : false);
+        else on = v.tjs || (NUIT.has(s.nom) ? r < 0.6 : s.nom === 'Commerces' && h > 17 && h < 23.9 ? true : h > 6.5 && h < 19.5 ? r < 0.7 : r < 0.08);
+        C.copy(r < 0.25 ? V_CLAIR : V_JOUR).lerp(V_NUIT, nuit); if (on) C.lerp(V_ALLUME, Math.max(nuit, 0.12, temps3.couvert * 0.4));
         meshVitres.setColorAt(i, C);
       }
       meshVitres.instanceColor.needsUpdate = true;
     }
 
     // ================= Habitants =================
-    let S = null, def = null, hor = null, t = 0, ancre = 0, jourN = 0, jourBase = 0, dernierJour = -1, agents = new Map(), foyers = new Map();
+    let S = null, def = null, hor = null, t = 0, ancre = 0, jourN = 0, jourBase = 0, dateScene = 0, graine = 0, retard = false, dernierJour = -1, agents = new Map(), foyers = new Map();
     const versLot = home => {
       const cle = home.x.toFixed(5) + ':' + home.y.toFixed(5); let l = foyers.get(cle); if (l) return l;
       const q = home.x > 0.61 ? 0 : home.x > 0.29 ? 1 : 2; let bd = 1e9;
@@ -514,14 +631,19 @@ repete(new T.CylinderGeometry(0.33, 0.33, 0.24, 10).rotateZ(Math.PI / 2), new T.
       l.charge++; foyers.set(cle, l); return l;
     };
 
+    // Part du personnel présent un samedi ou un dimanche donné. Calée pour retrouver les chiffres de l'INSEE :
+    // sur quatre semaines, 36 % des salariés travaillent au moins un samedi et 21 % au moins un dimanche.
+    const WEEKEND = { 'Hôpital': [0.24, 0.2], 'Supermarché': [0.45, 0.13], 'Commerces': [0.45, 0.13], 'Port': [0.06, 0.04], 'Usine Delmas': [0.05, 0.03], 'Entrepôt Nord': [0.06, 0.02] };
+    const jourSem = () => dateScene % 7, weekend = () => jourSem() >= 5; // 0 = lundi
     function destination(p) {
-      const age = E.ageOf(S, p);
-      if (p.statut === 'enfant') return age >= 3 ? lieux['École'] : null;
-      if (p.statut === 'étudiant') return lieux['Université'];
-      if (p.statut === 'actif' && p.job) return lieux[p.job] || null;
-      if (p.statut === 'retraité' && hash(p.id * 5 + 2) < 0.5) return lieux['Parc'];
+      const age = E.ageOf(S, p), we = weekend();
+      if (p.statut === 'enfant') return age >= 3 && !we ? lieux['École'] : null;
+      if (p.statut === 'étudiant') return we ? null : lieux['Université'];
+      if (p.statut === 'actif' && p.job) return !we || hash(p.id * 41 + dateScene * 13) < (WEEKEND[p.job]?.[jourSem() - 5] ?? 0) ? lieux[p.job] || null : null;
       return null;
     }
+    // Équipes de nuit, par semaine : 11 % des salariés travaillent au moins une nuit sur quatre semaines (INSEE)
+    const deNuit = a => a.p.statut === 'actif' && NUIT.has(a.p.job) && a.age < 62 && hash(a.id * 53 + Math.floor(dateScene / 7) * 17) < 0.105 && (!weekend() || a.p.job === 'Hôpital');
 
     // Trajet le long des trottoirs. Chaque point porte le type du tronçon qui y mène :
     // h = rue est-ouest, v = rue nord-sud, d = entre le trottoir et la porte.
@@ -551,14 +673,29 @@ repete(new T.CylinderGeometry(0.33, 0.33, 0.24, 10).rotateZ(Math.PI / 2), new T.
       a.age = age; a.taille = age >= 17 ? 0.94 + a.o2 * 0.1 : 0.42 + 0.52 * Math.pow(age / 17, 0.75);
       a.vit = (age < 10 ? 1.2 : age > 70 ? 1.05 : 1.38) * (0.92 + a.o3 * 0.16);
       a.haut = opts.couleur(p.cls); a.poil = age > 62 ? 0xd5d3cd : age > 50 && a.o < 0.5 ? 0x8d8a85 : a.cheveux;
-      a.lot = lot; a.dest = dest;
+      a.lot = lot; a.nuit = deNuit(a); a.dest = a.nuit ? lieux[p.job] : dest; a.parc = p.statut === 'retraité' && hash(p.id * 5 + 2) < 0.5;
+      a.fragile = age > 66 || p.health < 0.45; // supporte mal le froid et la chaleur
+      a.tolerance = clamp(0.1 + 0.35 * p.ouv + 0.25 * p.extra - 0.25 * p.nevr - (a.fragile ? 0.12 : 0), 0.02, 0.6);
+      a.parapluie = age >= 11 && hash(p.id * 23 + dateScene) < (0.3 + 0.5 * p.cons + (age > 50 ? 0.12 : 0)) * (temps3.m.vent ? 0.5 : 1); // les plus prévoyants y pensent
     }
 
     // ---------- Journée de chacun ----------
     // Une suite d'étapes { t, site, motif } tirée au sort par habitant et par jour montré.
     // Les visites se font chez de vrais proches de la simulation. Rien n'est renvoyé au moteur.
     const alea = (id, k) => hash(id * 31 + jourN * 1009 + k * 7877);
-    const soiree = a => { const x = alea(a.id, 1); return a.age < 18 ? 'maison' : x < 0.24 ? 'courses' : x < 0.46 ? 'visite' : 'maison'; };
+    const mouille = (h1, h2) => { let x = 0; for (let h = h1; h <= h2; h += 0.5) x = Math.max(x, averse(temps3.m, h)); return x; };
+    // Envie de sortir : +14 % par tranche de 5 °C et -32 % les jours de pluie ou de neige (De Montigny et al.)
+    const envie = () => clamp(1 + 0.14 * (Math.min(temps3.m.max, 27) - 15) / 5, 0.6, 1.35);
+    const soiree = a => { const x = alea(a.id, 1), k = envie() * (mouille(17, 21) > 0.2 ? 0.68 : 1); return a.age < 18 ? 'maison' : x < 0.24 * k ? 'courses' : x > 1 - 0.24 * k ? 'visite' : 'maison'; };
+    const sortSoir = a => a.age >= 18 && a.age < 78 && !a.enfants && !a.nuit && alea(a.id, 20) < (0.03 + 0.24 * a.p.extra) * (jourSem() === 4 || jourSem() === 5 ? 1.9 : 1) * (a.age > 60 ? 0.45 : 1) * envie() * (mouille(19.5, 23) > 0.2 ? 0.68 : 1);
+    // Heure qui convient pour une sortie : l'heure voulue, sinon un créneau plus favorable, sinon rien
+    function creneau(a, voulu, k) {
+      const m = temps3.m, brave = alea(a.id, k) < a.tolerance * 0.5; let motif = '';
+      const gene = h => mouille(h, h + 1.5) > 0.2 && !brave ? (m.neige ? 'neige' : m.orage ? 'orage' : 'pluie') : Math.max(temperature(m, h), temperature(m, h + 2)) > (a.fragile ? 30 : brave ? 99 : 33) ? 'chaleur' : a.fragile && !brave && temperature(m, h) < 1 ? 'froid' : '';
+      motif = gene(voulu); if (!motif) return { h: voulu };
+      if (alea(a.id, k + 1) < 0.55) for (let d = 1; d < 9; d++) for (const h of [voulu + d, voulu - d]) if (h >= 9 && h <= 19 && !gene(h)) return { h, motif };
+      return { h: null, motif };
+    }
     const duree = (de, vers, vit, idr) => longueur(de.dx, de.dz, trajet({ k: 'd', site: de }, vers, idr)) / vit;
     const PAS_ENFANT = 1.15;
     function proche(a, ok, k) { // un proche vivant, qui habite ailleurs, parmi les liens les plus forts et la famille
@@ -568,55 +705,99 @@ repete(new T.CylinderGeometry(0.33, 0.33, 0.24, 10).rotateZ(Math.PI / 2), new T.
       return l.length ? l[Math.floor(alea(a.id, k) * l.length)] : null;
     }
     function programme(a, enfants, meneur) {
-      const h = hor.secondes, u = hor.L / JOUR_S, al = k => alea(a.id, k), ecole = lieux['École'], prog = a.prog = [{ t: 0, site: a.lot, motif: '' }];
-      let fin = h(5.5), ici = a.lot;
+      const h = hor.secondes, u = hor.L / JOUR_S, al = k => alea(a.id, k), ecole = lieux['École'], prog = a.prog = [a.nuit ? { t: 0, site: a.dest, motif: 'nuit' } : { t: 0, site: a.lot, motif: '' }];
+      const m = temps3.m, we = weekend(), FIN = 1060 * u; a.notes = [];
+      let fin = h(a.nuit ? 5.8 : 5.5), ici = prog[0].site;
       const aller = (site, o) => { // o.t = départ, ou o.arr = heure d'arrivée visée
-        if (site === ici) return; const vit = o.vit || a.vit, idr = o.idr || a.id, d = duree(ici, site, vit, idr), dep = Math.max(o.t ?? o.arr - d, fin + (prog.length > 1 ? 6 : 0));
-        prog.push({ t: dep, site, motif: o.motif || '', qui: o.qui, vit, idr, sac: o.sac, ecart: o.ecart }); fin = dep + d; ici = site;
+        if (site === ici) return; const vit = o.vit || a.vit, idr = o.idr || a.id, d = duree(ici, site, vit, idr), dep = Math.max(o.t != null && o.arr != null ? Math.max(o.t, o.arr - d) : o.t ?? o.arr - d, fin + (prog.length > 1 ? 6 : 0));
+        prog.push({ t: dep, site, motif: o.motif || '', qui: o.qui, vit, idr, sac: o.sac, ecart: o.ecart, avec: o.avec }); fin = dep + d; ici = site;
       };
       const magasin = k => { const m = lieux[al(k) < 0.5 ? 'Supermarché' : 'Commerces']; return m === a.dest ? lieux[m.nom === 'Commerces' ? 'Supermarché' : 'Commerces'] : m; };
       const courses = o => { aller(magasin(2), { ...o, motif: 'courses' }); };
       const rentrer = o => aller(a.lot, o || { t: fin });
       if (meneur) { // jeune enfant : même départ, même chemin et même pas que son parent
-        const m = meneur.ecole, i = { vit: PAS_ENFANT, idr: meneur.id, ecart: m.enfants.indexOf(a) % 2 ? -0.75 : 0.75, qui: E.nameOf(meneur.p) };
+        const i = { vit: PAS_ENFANT, idr: meneur.id, ecart: meneur.enfants.indexOf(a) % 2 ? -0.75 : 0.75, qui: E.nameOf(meneur.p) };
+        if (we) { for (const g of meneur.prog) if (g.avec) prog.push({ ...g, ...i, avec: false }); return; } // sortie en famille
+        const m = meneur.ecole; if (!m) return;
         aller(ecole, { t: m.dep, motif: 'ecole', ...i }); if (m.rdv) rentrer({ t: m.rdv, ...i }); else rentrer({ t: h(16.4) + al(4) * 40 * u });
         return;
       }
       const noms = enfants && enfants.map(b => b.p.prenom).join(' et '), mene = { vit: PAS_ENFANT, idr: a.id, ecart: 0.001, qui: noms };
-      if (enfants) { aller(ecole, { arr: h(8.1 + a.o * 0.5), motif: 'accompagne', ...mene }); a.ecole = { dep: prog[1].t, rdv: null, enfants }; } else a.ecole = null;
-      const chercher = () => { // retour de l'école, si le parent peut y être à temps
-        const d = duree(ici, ecole, a.vit, a.id), R = Math.max(h(16.3) + al(5) * 50 * u, fin + 20 * u + d); if (R > h(19.8)) return false;
-        aller(ecole, { arr: R, motif: 'chercher', qui: noms }); a.ecole.rdv = fin + 8; rentrer({ t: a.ecole.rdv, ...mene }); return true;
+      // une sortie choisie : on la garde, on la décale ou on y renonce selon le temps
+      const LIB = { promenade: 'Promenade', courses: 'Courses', visite: 'Visite' }, CAUSE = { pluie: 'la pluie', orage: 'l\'orage', neige: 'la neige', chaleur: 'la chaleur', froid: 'le froid' };
+      const sortir = (site, voulu, motif, sejour, o = {}) => {
+        if (site === a.lot) return false; const c = creneau(a, voulu, o.k), d = duree(a.lot, site, o.vit || a.vit, o.idr || a.id);
+        if (c.motif) a.notes.push({ h: voulu, texte: LIB[motif] + (c.h == null ? ' annulée' : ' décalée') + (motif === 'courses' ? 's' : '') + ' à cause de ' + CAUSE[c.motif] });
+        if (c.h == null || Math.max(h(c.h), fin + d) + sejour * u + d > FIN) return false;
+        aller(site, { ...o, arr: h(c.h), motif }); rentrer({ ...o, t: fin + sejour * u, sac: motif === 'courses', qui: o.avec && o.qui }); return true;
       };
+      const soir = () => { // les plus sociables ressortent dîner ou boire un verre
+        if (!sortSoir(a)) return; const site = lieux['Commerces'], d = duree(a.lot, site, a.vit, a.id), arr = Math.max(h(20 + al(21) * 1.2), fin + 12 * u + d); if (arr + 40 * u + d > FIN + 40 * u) return;
+        const b = proche(a, x => sortSoir(x) && x.dest !== site, 22);
+        aller(site, { arr, motif: 'sortie', qui: b && E.nameOf(b.p) }); rentrer({ t: Math.max(fin + 40 * u, Math.min(h(22 + al(23) * 1.7), FIN + 30 * u - d)) });
+      };
+      a.ecole = null;
+      if (a.nuit) {
+        rentrer({ t: h(5.8) + al(4) * 15 * u });
+        if (enfants && !we) { aller(ecole, { arr: h(8.4), motif: 'accompagne', ...mene }); a.ecole = { dep: prog[prog.length - 1].t, rdv: null }; rentrer({ t: fin + 8 }); chercher(); }
+        else if (al(7) < 0.35) sortir(magasin(2), 16.5, 'courses', 35, { k: 30 });
+        aller(a.dest, { arr: h(20.6 + al(5) * 0.6), motif: 'nuit' }); return;
+      }
+      if (enfants && !we) { aller(ecole, { arr: h(8.1 + a.o * 0.5), motif: 'accompagne', ...mene }); a.ecole = { dep: prog[1].t, rdv: null }; }
+      function chercher() { // retour de l'école, si le parent peut y être à temps
+        const d = duree(ici, ecole, a.vit, a.id), R = Math.max(h(16.3) + al(5) * 50 * u, fin + 20 * u + d); if (R > h(20)) return false;
+        aller(ecole, { arr: R, motif: 'chercher', qui: noms }); a.ecole.rdv = fin + 8; rentrer({ t: a.ecole.rdv, ...mene }); return true;
+      }
       if (a.dest) {
-        const parc = a.dest.nom === 'Parc';
-        aller(a.dest, enfants ? { t: fin + 8, motif: 'travail' } : { arr: h(parc ? 9.6 + a.o * 2.6 : 8 + a.o), motif: parc ? 'promenade' : a.p.statut === 'actif' ? 'travail' : 'ecole' });
-        if (enfants && chercher()) return;
-        const dm = duree(a.dest, a.lot, a.vit, a.id), depart = Math.max(h(15), h(parc ? 17 + a.o2 * 2 : 17.8 + a.o2 * 2.6) - dm, fin + 40 * u), choix = enfants ? 'maison' : soiree(a);
-        if (choix === 'visite' && !parc) {
-          const tient = b => depart + duree(a.dest, b.lot, a.vit, a.id) + 45 * u + duree(b.lot, a.lot, a.vit, a.id) < 950 * u; // rentrer vers minuit au plus tard
-          const b = proche(a, x => soiree(x) === 'maison' && tient(x), 3);
-          if (b) { const d2 = duree(b.lot, a.lot, a.vit, a.id); aller(b.lot, { t: depart, motif: 'visite', qui: E.nameOf(b.p) }); rentrer({ t: Math.max(fin + 45 * u, Math.min(860 * u, 895 * u - d2)) }); return; }
+        const famille = enfants && !we;
+        aller(a.dest, famille ? { t: fin + 8, motif: 'travail' } : { arr: h(8 + a.o), motif: a.p.statut === 'actif' ? 'travail' : 'ecole' });
+        if (famille && chercher()) return;
+        const dm = duree(a.dest, a.lot, a.vit, a.id), depart = Math.max(h(15), h(17.8 + a.o2 * 2.6) - dm, fin + 40 * u), choix = enfants ? 'maison' : soiree(a);
+        if (!enfants && sortSoir(a) && a.dest !== lieux['Commerces']) { // directement après le travail ou les cours
+          const site = lieux['Commerces'], d2 = duree(site, a.lot, a.vit, a.id), b = proche(a, x => sortSoir(x) && x.dest !== site, 22);
+          aller(site, { t: depart, arr: h(19.6), motif: 'sortie', qui: b && E.nameOf(b.p) }); rentrer({ t: Math.max(fin + 40 * u, Math.min(h(21.8 + al(23) * 1.9), FIN + 30 * u - d2)) }); return;
         }
-        if (choix === 'courses' && depart + (duree(a.dest, magasin(2), a.vit, a.id) + duree(magasin(2), a.lot, a.vit, a.id)) < 850 * u) { courses({ t: Math.max(h(15), depart - 40 * u) }); rentrer({ t: fin + (35 + al(6) * 25) * u, sac: true }); return; }
-        rentrer({ t: depart }); return;
+        if (choix === 'visite') {
+          const tient = b => depart + duree(a.dest, b.lot, a.vit, a.id) + 45 * u + duree(b.lot, a.lot, a.vit, a.id) < FIN + 20 * u; // rentrer vers minuit au plus tard
+          const b = proche(a, x => !x.nuit && soiree(x) === 'maison' && !sortSoir(x) && tient(x), 3);
+          if (b) { const d2 = duree(b.lot, a.lot, a.vit, a.id); aller(b.lot, { t: depart, motif: 'visite', qui: E.nameOf(b.p) }); rentrer({ t: Math.max(fin + 45 * u, Math.min(h(22.6), FIN - d2)) }); return; }
+        }
+        if (choix === 'courses' && depart + (duree(a.dest, magasin(2), a.vit, a.id) + duree(magasin(2), a.lot, a.vit, a.id)) < h(21)) { courses({ t: Math.max(h(15), depart - 40 * u) }); rentrer({ t: fin + (35 + al(6) * 25) * u, sac: true }); soir(); return; }
+        rentrer({ t: depart }); soir(); return;
       }
       if (a.age < 16) return;
-      // sans lieu de journée : courses ou promenade, puis parfois une visite
-      if (al(7) < (enfants ? 0.5 : 0.7)) {
-        if (al(8) < 0.6) { courses(enfants ? { t: fin + 8 } : { arr: h(9.3 + al(9) * 3) }); rentrer({ t: fin + (30 + al(6) * 25) * u, sac: true }); }
-        else { aller(lieux['Parc'], { ...(enfants ? { t: fin + 8 } : { arr: h(9.3 + al(9) * 4) }), motif: 'promenade' }); rentrer({ t: fin + (45 + al(6) * 50) * u }); }
-      } else if (enfants) rentrer({ t: fin + 8 });
-      if (enfants) { chercher(); return; }
-      if (al(10) < 0.55) { // chez quelqu'un qui reste chez soi, sinon au parc
-        const b = proche(a, x => !x.dest && alea(x.id, 10) >= 0.55, 11), site = b ? b.lot : lieux['Parc'], d2 = duree(site, a.lot, a.vit, a.id);
-        if (Math.max(h(16.5), fin + 20 * u + duree(ici, site, a.vit, a.id)) + 50 * u + d2 < 890 * u) { aller(site, { arr: h(15.8 + al(12) * 1.5), motif: b ? 'visite' : 'promenade', qui: b && E.nameOf(b.p) }); rentrer({ t: fin + (50 + al(13) * 50) * u }); }
+      // journée libre : courses, promenade, visites ; plus souvent dehors le week-end et par beau temps
+      const beau = m.couvert < 0.4 && m.max > 16, k = envie();
+      if (enfants && we) { // en famille au parc
+        if (al(7) < 0.62 * k) sortir(lieux['Parc'], 10 + al(9) * 5, 'promenade', 60 + al(6) * 50, { k: 30, ...mene, avec: true });
+        if (al(8) < 0.3) sortir(magasin(2), 16.5, 'courses', 30, { k: 34 }); return;
       }
+      if (enfants) { if (al(7) < 0.5) { courses({ t: fin + 8 }); rentrer({ t: fin + (30 + al(6) * 25) * u, sac: true }); } else rentrer({ t: fin + 8 }); chercher(); return; }
+      if (al(7) < (a.parc || we ? 0.78 : 0.66) * k) {
+        if (al(8) < (a.parc ? 0.85 : beau ? 0.55 : 0.32)) sortir(lieux['Parc'], 9.4 + al(9) * 4.5, 'promenade', 45 + al(6) * 60, { k: 30 });
+        else sortir(magasin(2), 9.3 + al(9) * 3.5, 'courses', 30 + al(6) * 25, { k: 30 });
+      }
+      if (al(10) < (we ? 0.6 : 0.48) * k) { // chez quelqu'un qui reste chez soi, sinon au parc
+        const b = proche(a, x => !x.dest && !x.enfants && alea(x.id, 10) >= (we ? 0.6 : 0.48) * k, 11);
+        if (b) sortir(b.lot, 15.8 + al(12) * 1.8, 'visite', 55 + al(13) * 50, { k: 32, qui: E.nameOf(b.p) }); else if (beau) sortir(lieux['Parc'], 15.8 + al(12) * 1.8, 'promenade', 50 + al(13) * 50, { k: 32 });
+      }
+      soir();
     }
     function etape(a) { let i = a.prog.length - 1; while (i > 0 && a.prog[i].t > t) i--; return i; }
-    const enPlace = a => { // dehors ou à l'intérieur une fois arrivé
-      const h = hor.heure(t), s = a.but, m = a.seg?.motif;
-      a.dehors = m === 'accompagne' || m === 'chercher' ? true : s.type === 'lieu' ? a.o3 < (m === 'courses' ? 0.5 : s.dehors) : a.age >= 4 && h > 8.5 && h < 20.2 && (m === 'visite' ? a.o3 < 0.6 : a.o3 < 0.3);
+    // Dehors ou à l'intérieur une fois arrivé, selon le lieu, l'heure et le temps qu'il fait
+    function veutDehors(a) {
+      const h = hor.heure(t), s = a.but, m = a.seg?.motif, w = temps3; if (m === 'accompagne' || m === 'chercher' || s.nom === 'Parc') return true;
+      let p = s.type === 'lieu' ? (m === 'courses' || m === 'sortie' ? 0.55 : m === 'nuit' ? 0.15 : s.dehors) : a.age >= 4 && h > 8.5 && h < Math.min(21.5, w.m.coucher + 0.3) ? (m === 'visite' ? 0.6 : 0.3) : 0;
+      if (w.pluie > 0.15) p *= s.nom === 'Port' ? 0.4 : 0; else if (w.neige > 0.15 || w.sol > 0.3) p *= a.age >= 4 && a.age < 14 ? 1.4 : 0.25;
+      if (w.temp < 10) p *= m === 'sortie' ? 0.2 : s.nom === 'École' ? 0.9 : 0.5; else if (w.temp > 18 && w.temp < 29 && w.couvert < 0.4) p *= 1.3;
+      if (w.temp > 31) p *= a.fragile ? 0.05 : 0.3; if (w.brume > 0.6) p *= 0.6;
+      return a.o3 < p;
+    }
+    const enPlace = a => { a.dehors = veutDehors(a); };
+    const allure = a => { // on presse le pas sous l'eau, on ralentit sur la neige ou par forte chaleur
+      const w = temps3, groupe = a.seg?.vit === PAS_ENFANT; let k = 1;
+      if (w.pluie > 0.15) k = groupe ? 1.12 : a.parapluie || a.age > 68 ? 1.1 : 1.45;
+      if (w.sol > 0.3) k *= 0.88; if (w.temp > 31) k *= groupe ? 0.92 : a.fragile ? 0.78 : 0.92; return k;
     };
     const point = (a, z) => ({ x: lerp(z.x0, z.x1, Math.random()), z: lerp(z.z0, z.z1, Math.random()) });
     function partir(a, seg) {
@@ -640,7 +821,13 @@ repete(new T.CylinderGeometry(0.33, 0.33, 0.24, 10).rotateZ(Math.PI / 2), new T.
       if (a.i >= a.pts.length) { a.etat = 'la'; a.pts = []; a.i = 0; enPlace(a); a.pause = 1; return true; }
     }
 
+    let dateDe = null;
+    function nouveauJour() {
+      temps3.m = meteo(graine, dateScene); const h = dateScene > 0 ? meteo(graine, dateScene - 1) : null;
+      temps3.veille = h && h.neige && temps3.m.max < 6 && !temps3.m.humide ? 0.6 : 0; ciel3(hor.heure(t), 0);
+    }
     function synchroniser(tout) {
+      if (jourN !== dateDe) { dateScene = hor.synchro ? jourN : Math.max(S.day, dateDe == null ? 0 : dateScene + 1); dateDe = jourN; nouveauJour(); }
       const vus = new Set();
       for (const l of lots) l.charge = 0;
       const utiles = new Map();
@@ -655,15 +842,16 @@ repete(new T.CylinderGeometry(0.33, 0.33, 0.24, 10).rotateZ(Math.PI / 2), new T.
       for (const id of agents.keys()) if (!vus.has(id)) agents.delete(id);
       // de 3 à 10 ans, un parent du même foyer emmène l'enfant ; on préfère celui qui ne travaille pas
       const menes = new Map(), guide = new Map();
-      for (const a of agents.values()) if (a.age >= 3 && a.age < 11 && a.dest) {
-        const l = a.p.parents.map(id => agents.get(id)).filter(b => b && b.lot === a.lot && b.age >= 18).sort((x, y) => !!x.dest - !!y.dest || x.id - y.id);
+      for (const a of agents.values()) if (a.age >= 3 && a.age < 11 && (a.dest || weekend())) {
+        const l = a.p.parents.map(id => agents.get(id)).filter(b => b && b.lot === a.lot && b.age >= 18).sort((x, y) => x.nuit - y.nuit || !!x.dest - !!y.dest || x.id - y.id);
         if (l[0]) { guide.set(a, l[0]); if (!menes.has(l[0])) menes.set(l[0], []); menes.get(l[0]).push(a); }
       }
+      for (const a of agents.values()) a.enfants = menes.get(a) || null;
       // les adultes d'abord : le programme d'un enfant dépend de celui de son parent
       const base = a => a.lot.id + '/' + (a.dest?.nom || '') + '/' + (a.age >= 16) + (a.age >= 18);
       for (const enfant of [false, true]) for (const a of agents.values()) {
         if (guide.has(a) !== enfant) continue;
-        const g = guide.get(a), e = menes.get(a), cle = jourN + ':' + base(a) + (g ? '>' + g.id + g.cle : '') + (e ? '<' + e.map(b => b.id) : '');
+        const g = guide.get(a), e = menes.get(a), cle = jourN + ':' + dateScene + base(a) + (g ? '>' + g.id + g.cle : '') + (e ? '<' + e.map(b => b.id) : '');
         if (cle !== a.cle) { a.cle = cle; programme(a, e, g); }
         if (a.neuf || tout) { a.neuf = false; poserAgent(a); }
       }
@@ -673,10 +861,10 @@ repete(new T.CylinderGeometry(0.33, 0.33, 0.24, 10).rotateZ(Math.PI / 2), new T.
     // Corps en formes simples, un maillage répété par partie du corps
     const MAXP = 1600, corps = {};
     const cyl = (r0, r1, h, y, n = 7) => new T.CylinderGeometry(r0, r1, h, n).translate(0, y, 0);
-    const pieces = { torse: cyl(0.25, 0.19, 0.62, 0.31, 8).scale(1, 1, 0.66), bassin: cyl(0.19, 0.17, 0.2, 0, 8).scale(1, 1, 0.75), jambe: cyl(0.095, 0.065, 0.82, -0.41, 6), bras: cyl(0.06, 0.048, 0.56, -0.28, 6), main: new T.SphereGeometry(0.06, 6, 4).translate(0, -0.6, 0), tete: new T.SphereGeometry(0.165, 10, 8).scale(1, 1.12, 1), cheveux: new T.SphereGeometry(0.185, 10, 6, 0, 6.2832, 0, 1.75).rotateX(-0.42), long: new T.SphereGeometry(0.17, 8, 6).scale(1, 1.5, 0.55), pied: new T.BoxGeometry(0.12, 0.09, 0.26).translate(0, -0.82, 0.05), sac: new T.BoxGeometry(0.12, 0.34, 0.28).translate(0, -0.8, 0) };
+    const pieces = { torse: cyl(0.25, 0.19, 0.62, 0.31, 8).scale(1, 1, 0.66), bassin: cyl(0.19, 0.17, 0.2, 0, 8).scale(1, 1, 0.75), jambe: cyl(0.095, 0.065, 0.82, -0.41, 6), bras: cyl(0.06, 0.048, 0.56, -0.28, 6), main: new T.SphereGeometry(0.06, 6, 4).translate(0, -0.6, 0), tete: new T.SphereGeometry(0.165, 10, 8).scale(1, 1.12, 1), cheveux: new T.SphereGeometry(0.185, 10, 6, 0, 6.2832, 0, 1.75).rotateX(-0.42), long: new T.SphereGeometry(0.17, 8, 6).scale(1, 1.5, 0.55), pied: new T.BoxGeometry(0.12, 0.09, 0.26).translate(0, -0.82, 0.05), sac: new T.BoxGeometry(0.12, 0.34, 0.28).translate(0, -0.8, 0), manteau: cyl(0.2, 0.25, 0.5, -0.24, 8).scale(1, 1, 0.8), parapluie: new T.ConeGeometry(0.62, 0.26, 8).translate(0, 0.62, 0), manche: cyl(0.015, 0.015, 0.95, 0.12, 4) };
     for (const [n, g] of Object.entries(pieces)) {
       const m = new T.InstancedMesh(g, new T.MeshLambertMaterial(), MAXP); m.instanceColor = new T.InstancedBufferAttribute(new Float32Array(MAXP * 3), 3);
-      m.instanceMatrix.setUsage(T.DynamicDrawUsage); m.instanceColor.setUsage(T.DynamicDrawUsage); m.frustumCulled = false; m.count = 0; m.castShadow = n !== 'main' && n !== 'pied' && n !== 'sac'; scene.add(m); corps[n] = m;
+      m.instanceMatrix.setUsage(T.DynamicDrawUsage); m.instanceColor.setUsage(T.DynamicDrawUsage); m.frustumCulled = false; m.count = 0; m.castShadow = n !== 'main' && n !== 'pied' && n !== 'sac' && n !== 'manche'; scene.add(m); corps[n] = m;
     }
     function piece(n, X, Y, Z, c, s, k, px, py, pz, a, couleur) { // position, cap, échelle, pivot, rotation avant-arrière
       const m = corps[n], i = m.count++; if (i >= MAXP) { m.count = MAXP; return; }
@@ -695,11 +883,12 @@ repete(new T.CylinderGeometry(0.33, 0.33, 0.24, 10).rotateZ(Math.PI / 2), new T.
         if (v.site !== a.but) partir(a, v); else if (v !== a.seg) { a.seg = v; if (a.etat === 'la') enPlace(a); }
         let bouge = 0, ox = 0, oz = 0;
         if (a.etat === 'marche') {
-          const q = a.pts[a.i]; avancer(a, a.vitSeg * dt); bouge = a.vitSeg;
+          const q = a.pts[a.i]; bouge = a.vitSeg * allure(a); avancer(a, bouge * dt);
           if (q.k === 'h') oz = a.ecart; else if (q.k === 'v') ox = a.ecart;
         } else if (a.dehors) { // flâne dans la cour, sur le parvis ou au jardin
-          if (a.cible) { const dx = a.cible.x - a.x, dz = a.cible.z - a.z, l = Math.hypot(dx, dz), d = 0.8 * dt; if (l <= d) { a.cible = null; a.pause = 5 + Math.random() * 16; } else { a.x += dx / l * d; a.z += dz / l * d; bouge = 0.8; } }
-          else if ((a.pause -= dt) < 0) { enPlace(a); a.cible = point(a, a.but.zone); }
+          if (a.cible) { const dx = a.cible.x - a.x, dz = a.cible.z - a.z, l = Math.hypot(dx, dz), v = a.cible.fin ? 1.9 : 0.8, d = v * dt; if (l <= d) { if (a.cible.fin) a.dehors = false; a.cible = null; a.pause = 5 + Math.random() * 16; } else { a.x += dx / l * d; a.z += dz / l * d; bouge = v; } }
+          else if ((a.pause -= dt) < 0) a.cible = veutDehors(a) ? point(a, a.but.zone) : { x: a.but.dx, z: a.but.dz, fin: true };
+          if (temps3.pluie > 0.15 && !a.cible?.fin && Math.random() < dt * 0.6 && !veutDehors(a)) a.cible = { x: a.but.dx, z: a.but.dz, fin: true }; // file se mettre à l'abri
         }
         a.vu = a.etat === 'marche' || a.dehors; if (!a.vu) { a.x = a.rx = a.but.dx; a.z = a.rz = a.but.dz; a.pause -= dt; if (a.pause < -20) { a.pause = 0; enPlace(a); } continue; }
         const f = 1 - Math.exp(-dt * 5), nx = a.rx + (a.x + ox - a.rx) * f, nz = a.rz + (a.z + oz - a.rz) * f, dx = nx - a.rx, dz = nz - a.rz;
@@ -710,21 +899,27 @@ repete(new T.CylinderGeometry(0.33, 0.33, 0.24, 10).rotateZ(Math.PI / 2), new T.
       }
       for (const n in corps) { corps[n].instanceMatrix.needsUpdate = true; corps[n].instanceColor.needsUpdate = true; }
     }
+    const BONNETS = [0xc9452f, 0x2f5d6b, 0xe8e2d4, 0x5d4a6b, 0x3c3f45], TOILES = [0x23282e, 0xc9452f, 0x2d6ea3, 0xe0b23c, 0x4c8a5b, 0x5d4a6b];
     function dessiner(a) {
       const dist = Math.hypot(a.rx - cam.position.x, cam.position.y, a.rz - cam.position.z);
       const k = a.taille * clamp(dist / 70, 1, 2), c = Math.cos(a.cap), s = Math.sin(a.cap), pas = Math.sin(a.phase) * 0.55 * a.anim;
-      const X = a.rx, Z = a.rz, Y = 0.15 + Math.abs(Math.cos(a.phase)) * 0.035 * a.anim, vo = a.age > 74 ? 0.16 : 0.02;
+      const X = a.rx, Z = a.rz, Y = 0.15 + Math.abs(Math.cos(a.phase)) * 0.035 * a.anim, vo = a.age > 74 ? 0.16 : temps3.vent > 0.7 ? 0.1 : 0.02;
+      const w = temps3, eau = w.pluie > 0.12 || w.neige > 0.12, pp = eau && a.parapluie, capuche = eau && !pp, bonnet = !capuche && w.temp < 7 && a.o3 < 0.65, chaud = w.temp > 21;
+      const poil = capuche ? (a.age < 12 ? 0xf2c230 : a.haut) : bonnet ? BONNETS[Math.floor(a.o2 * 5)] : a.poil, haut = capuche && a.age < 12 ? 0xf2c230 : a.haut;
       piece('bassin', X, Y, Z, c, s, k, 0, 0.88, 0, 0, a.pantalon);
-      piece('torse', X, Y, Z, c, s, k, 0, 0.9, 0, vo, a.haut);
+      piece('torse', X, Y, Z, c, s, k, 0, 0.9, 0, vo, haut);
+      if (w.temp < 12 || capuche) piece('manteau', X, Y, Z, c, s, k, 0, 0.94, 0, 0, haut);
       piece('jambe', X, Y, Z, c, s, k, 0.095, 0.86, 0, pas, a.pantalon); piece('jambe', X, Y, Z, c, s, k, -0.095, 0.86, 0, -pas, a.pantalon);
       const kt = a.age < 13 ? k * 1.22 : k, ht = 1.7 * k / kt - (kt > k ? 0.02 : 0), av = Math.sin(vo) * 0.75;
-      piece('tete', X, Y, Z, c, s, kt, 0, ht, av, 0, a.peau); piece('cheveux', X, Y, Z, c, s, kt, 0, ht + 0.015, av - 0.012, 0, a.poil);
-      if (a.p.sex === 'F' && a.o2 < 0.8) piece('long', X, Y, Z, c, s, kt, 0, ht - 0.1, av - 0.12, 0, a.poil);
+      piece('tete', X, Y, Z, c, s, kt, 0, ht, av, 0, a.peau); piece('cheveux', X, Y, Z, c, s, kt, 0, ht + 0.015, av - 0.012, 0, poil);
+      if (pp) { const q = TOILES[Math.floor(a.o * 6)]; piece('parapluie', X, Y, Z, c, s, k * 1.08, 0.12, 1.42, 0.12, 0.08, q); if (dist < 60) piece('manche', X, Y, Z, c, s, k * 1.08, 0.12, 1.42, 0.12, 0.08, 0x3c3f45); }
+      if (a.p.sex === 'F' && a.o2 < 0.8 && !capuche) piece('long', X, Y, Z, c, s, kt, 0, ht - 0.1, av - 0.12, 0, a.poil);
       if (dist < 110) {
         piece('pied', X, Y, Z, c, s, k, 0.095, 0.86, 0, pas, 0x2a2523); piece('pied', X, Y, Z, c, s, k, -0.095, 0.86, 0, -pas, 0x2a2523);
-        piece('bras', X, Y, Z, c, s, k, 0.28, 1.47, 0, -pas * 0.8, a.haut); piece('bras', X, Y, Z, c, s, k, -0.28, 1.47, 0, pas * 0.8, a.haut);
-        piece('main', X, Y, Z, c, s, k, 0.28, 1.47, 0, -pas * 0.8, a.peau); piece('main', X, Y, Z, c, s, k, -0.28, 1.47, 0, pas * 0.8, a.peau);
-        if (a.seg.sac && a.etat === 'marche') piece('sac', X, Y, Z, c, s, k, 0.3, 1.47, 0, -pas * 0.4, a.o < 0.5 ? 0xf2efe6 : 0x4c8a5b);
+        const bd = pp ? -1.9 : -pas * 0.8, tb = chaud ? a.peau : haut;
+        piece('bras', X, Y, Z, c, s, k, 0.28, 1.47, 0, bd, tb); piece('bras', X, Y, Z, c, s, k, -0.28, 1.47, 0, pas * 0.8, tb);
+        piece('main', X, Y, Z, c, s, k, 0.28, 1.47, 0, bd, a.peau); piece('main', X, Y, Z, c, s, k, -0.28, 1.47, 0, pas * 0.8, a.peau);
+        if (a.seg.sac && a.etat === 'marche') piece('sac', X, Y, Z, c, s, k, -0.3, 1.47, 0, pas * 0.4, a.o < 0.5 ? 0xf2efe6 : 0x4c8a5b);
       }
     }
 
@@ -783,7 +978,12 @@ repete(new T.CylinderGeometry(0.33, 0.33, 0.24, 10).rotateZ(Math.PI / 2), new T.
       if (!orbite.prete) { orbite.f.copy(but3); orbite.prete = true; orbite.k = 2.2; }
       orbite.k = Math.min(9, orbite.k + dt * 3); const f = 1 - Math.exp(-dt * orbite.k);
       const dx = Math.sin(orbite.cap) * Math.cos(inc), dy = Math.sin(inc), dz = Math.cos(orbite.cap) * Math.cos(inc);
-      if (a.vu) { const r = rayon(but3.x, but3.y, but3.z, dx, dy, dz, dist); if (r && r.t > 0.3) dist = Math.max(1.6, r.t - 0.5); }
+      if (a.vu) { const r = rayon(but3.x, but3.y, but3.z, dx, dy, dz, dist); if (r && r.t > 0.3) dist = Math.max(1.6, r.t - 0.5);
+        for (const q of arbres) { // passer devant le feuillage plutôt que dedans
+          const ax = q.x - but3.x, az = q.z - but3.z; if (Math.abs(ax) > dist + 3 || Math.abs(az) > dist + 3) continue;
+          const ay = 3.7 * q.t - but3.y, R = 2.1 * q.t, p = ax * dx + ay * dy + az * dz, e = ax * ax + ay * ay + az * az - p * p; if (p > 0 && e < R * R) { const g = p - Math.sqrt(R * R - e); if (g > 0.5 && g < dist) dist = Math.max(1.8, g - 0.4); }
+        }
+      }
       cam3.set(but3.x + dx * dist, Math.max(0.7, but3.y + dy * dist), but3.z + dz * dist);
       cam.position.lerp(cam3, f); orbite.f.lerp(but3, f); cam.up.set(0, 1, 0); cam.lookAt(orbite.f);
     }
@@ -883,11 +1083,13 @@ repete(new T.CylinderGeometry(0.33, 0.33, 0.24, 10).rotateZ(Math.PI / 2), new T.
       if (brut > 3 && saut > 3) synchroniser(true);
       else if (jourN !== jourVu) { jourVu = jourN; synchroniser(false); }
       else if (S.day !== dernierJour && (temps - dernierMaj > 1 || dernierMaj < 0)) { dernierMaj = temps; synchroniser(false); }
-      habitants(brut > 3 ? 0.016 : Math.min(brut, 0.5));
+      if (occupe) retard = true; // après un long recalcul, on montre la date atteinte
+      else if (retard) { retard = false; if (!hor.synchro && def.ratio < 2000 && S.day - dateScene > 20) { dateDe = null; synchroniser(true); } }
+      ciel3(hor.heure(t), dt); habitants(brut > 3 ? 0.016 : Math.min(brut, 0.5));
       if (suivi != null) suivre(dt); else libre(dt);
       const h = hor.heure(t), d = cam.getWorldDirection(but3), av = suivi != null ? 0 : clamp(cam.position.y * 1.2, 25, 90), l = Math.hypot(d.x, d.z) || 1;
       lumiere(h, suivi != null ? orbite.f : { x: cam.position.x + d.x / l * av, z: cam.position.z + d.z / l * av }); fenetres(h);
-      circulation(dt); ambiance(); saison(S.day);
+      circulation(dt); ambiance(); saison(dateScene);
       ciel.position.copy(cam.position); etoiles.position.copy(cam.position);
       for (let i = 0; i < bouffees.count; i++) { const f = fumees[Math.floor(i / 6)], u = (temps * 0.05 + (i % 6) / 6 + (i >= 6 ? 0.08 : 0)) % 1, r = (1 + u * 4) * Math.min(1, (1 - u) * 3); poseM(bouffees, i, f[0] - u * 16, f[1] + u * 15, f[2] + u * 5, i, r, r, r); }
       bouffees.instanceMatrix.needsUpdate = true;
@@ -914,8 +1116,8 @@ repete(new T.CylinderGeometry(0.33, 0.33, 0.24, 10).rotateZ(Math.PI / 2), new T.
     return {
       ville(s, d) { // affiche une timeline
         if (S === s) return; S = s; def = d; hor = horloge(d.ratio); agents = new Map(); foyers = new Map(); choisi = null; arreter();
-        if (!hor.synchro) { ancre = Date.now() - hor.secondes(7.7) * 1000; jourBase = d.id.length + s.day; }
-        caler(); synchroniser(true);
+        if (!hor.synchro) { ancre = Date.now() - hor.secondes(clamp(soleilDu(s.day).lever + 0.35, 7.7, 8.6)) * 1000; jourBase = d.id.length + s.day; }
+        graine = hashTxt(d.id) & 0xffffff; dateDe = null; dateScene = 0; dernier = 0; caler(); synchroniser(true);
       },
       image, commandes: cmd,
       degager(px) { if (px !== bas) { bas = px; cam.setViewOffset(W, H, 0, bas / 2, W, H); } }, // recentre la vue au-dessus de la fiche
@@ -937,38 +1139,50 @@ repete(new T.CylinderGeometry(0.33, 0.33, 0.24, 10).rotateZ(Math.PI / 2), new T.
         const g = a.seg, q = g.qui, lieu = a.but.nom;
         if (a.etat === 'marche') {
           const s = longueur(a.x, a.z, a.pts.slice(a.i)) / a.vitSeg;
-          return intitule(g, lieu) + (s > 50 ? ', encore ' + Math.round(s / 60 + 0.2) + ' min de marche' : ', presque sur place');
+          return intitule(g, lieu) + (temps3.pluie > 0.15 ? (a.parapluie ? ', sous son parapluie' : ', presse le pas sous la pluie') : '') + (s > 50 ? ', encore ' + Math.round(s / 60 + 0.2) + ' min de marche' : ', presque sur place');
         }
         if (g.motif === 'visite') return 'En visite chez ' + q;
         if (g.motif === 'courses') return 'Fait ses courses : ' + lieu;
         if (g.motif === 'promenade') return 'Se promène au parc';
         if (g.motif === 'accompagne') return 'Dépose ' + q + ' à l\'école';
         if (g.motif === 'chercher') return 'Récupère ' + q + ' à l\'école';
+        if (g.motif === 'nuit') return 'Travaille de nuit : ' + lieu;
+        if (g.motif === 'sortie') return 'Passe la soirée aux Commerces' + (q ? ' avec ' + q : '');
+        if (a.but.type === 'maison' && !a.dehors && (hor.heure(t) > 23 || hor.heure(t) < 5.6 || (a.nuit && hor.heure(t) < 14))) return 'Dort chez soi';
         if (a.but.type === 'maison') return a.dehors ? 'Devant chez soi' : 'Chez soi, à l\'intérieur';
         return 'Sur place : ' + lieu + (a.dehors ? '' : ' (à l\'intérieur)');
       },
       journee(id) { // les étapes du jour montré, avec leur heure de départ
         const a = agents.get(id); if (!a) return []; const n = etape(a);
-        return a.prog.slice(1).map((g, i) => ({ h: hor.heure(Math.min(g.t, hor.L - 1)), texte: intitule(g, g.site.nom), encours: i + 1 === n }));
+        const l = a.prog.slice(1).map((g, i) => ({ h: hor.heure(Math.min(g.t, hor.L - 1)), texte: intitule(g, g.site.nom), encours: i + 1 === n }));
+        return l.concat(a.notes || []).sort((x, y) => x.h - y.h);
       },
       heure: () => hor.heure(t),
+      date: () => dateScene,
+      ciel() { // résumé affiché sous l'heure
+        const w = temps3, m = w.m, n = nuit > 0.6;
+        const x = w.neige > 0.12 ? 'Neige' : w.pluie > 0.12 ? (m.orage ? 'Orage' : m.forte ? 'Forte pluie' : 'Pluie') : w.brume > 0.4 ? 'Brouillard' : m.canicule ? 'Canicule' : m.vent ? 'Vent fort' : w.couvert > 0.45 ? 'Nuageux' : n ? 'Nuit claire' : 'Soleil';
+        return x + ', ' + Math.round(w.temp) + ' °C';
+      },
       synchro: () => hor.synchro,
       journees: () => hor.synchro ? 1 : Math.max(1, Math.round(hor.L * def.ratio / 3600)),
-      avancerHeure() { // passe au moment suivant : matin, midi, soir, nuit
-        if (hor.synchro) return; const h = hor.heure(t), n = [7.4, 12.5, 17.2, 21.3].find(x => x > h + 0.2) ?? 7.4;
+      avancerHeure() { // passe au moment suivant : matin, midi, fin d'après-midi, soirée, nuit
+        if (hor.synchro) return; const h = hor.heure(t), n = [7.7, 12.5, 17.2, 21.3, 23.2].find(x => x > h + 0.2) ?? 7.7;
         jourBase = jourN + (n < h ? 1 : 0);
         ancre = Date.now() - hor.secondes(n) * 1000; caler(); synchroniser(true);
       },
-      _debug: { voitures: roulantes, get liste() { return [...agents.values()]; }, V, solides, lots, lieux, rendu, get t() { return t; }, get qualite() { return qualite; }, HZ, VX, PAS }
+      _debug: { get S() { return S; }, get def() { return def; }, temps3, forcer(o) { Object.assign(temps3.m, o); for (const a of agents.values()) a.cle = ''; synchroniser(true); }, aller(d, h) { dateScene = d - 1; dateDe = -1; ancre = Date.now() - hor.secondes(h) * 1000; jourBase++; caler(); dateDe = jourN; dateScene = d; nouveauJour(); synchroniser(true); }, voitures: roulantes, get liste() { return [...agents.values()]; }, V, solides, lots, lieux, rendu, get t() { return t; }, get qualite() { return qualite; }, HZ, VX, PAS }
     };
   }
 
   function intitule(g, lieu) {
     const q = g.qui;
     switch (g.motif) {
+      case 'nuit': return 'Prend son service de nuit : ' + lieu;
+      case 'sortie': return 'Sort aux Commerces' + (q ? ' retrouver ' + q : '');
       case 'visite': return 'Va voir ' + q;
       case 'courses': return 'Va faire ses courses : ' + lieu;
-      case 'promenade': return 'Va se promener au parc';
+      case 'promenade': return 'Va se promener au parc' + (q ? ' avec ' + q : '');
       case 'accompagne': return 'Emmène ' + q + ' à l\'école';
       case 'chercher': return 'Va chercher ' + q + ' à l\'école';
       case 'ecole': return 'Va en cours : ' + lieu + (q ? ', avec ' + q : '');
@@ -977,5 +1191,5 @@ repete(new T.CylinderGeometry(0.33, 0.33, 0.24, 10).rotateZ(Math.PI / 2), new T.
     }
   }
 
-  root.Ville3D = { monter };
+  root.Ville3D = { monter, meteo, averse, temperature, SOURCES };
 })(window);
