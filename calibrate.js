@@ -111,15 +111,37 @@ setMortality();
 setInitialWealth();
 console.log('Dispersion du patrimoine de départ', A.sigmaPatrimoine);
 let res;
-for (let it = 1; it <= 6; it++) {
+// Les décisions rendent chaque ville plus variable : pas d'ajustement amorti, puis moyenne des derniers tours
+const NIT = 9, KEEP = 4, hist = [];
+for (let it = 1; it <= NIT; it++) {
   res = round1(it);
-  for (const g in TARGET) if (g !== 'src' && res.asfr[g] > 0) A.fecondite[g] = round(A.fecondite[g] * Math.pow(TARGET[g] / res.asfr[g], 0.7), 3);
-  A.rencontre = round(A.rencontre * Math.pow(CAL.couple.partEnCouple.F[35] / res.couple[35], 1.5), 3);
-  A.separation = round(A.separation * Math.pow(CAL.couple.divortialite.valeur / res.divortialite, 0.7), 3);
-  A.achat = round(A.achat * Math.pow(CAL.logement.partProprietaires.valeur / res.proprio, 1.5), 3);
+  const damp = it <= 3 ? 1 : 0.5;
+  for (const g in TARGET) if (g !== 'src' && res.asfr[g] > 0) A.fecondite[g] = round(A.fecondite[g] * Math.pow(TARGET[g] / res.asfr[g], 0.7 * damp), 3);
+  A.rencontre = round(A.rencontre * Math.pow(CAL.couple.partEnCouple.F[35] / res.couple[35], 1.5 * damp), 3);
+  A.separation = round(A.separation * Math.pow(CAL.couple.divortialite.valeur / res.divortialite, 0.7 * damp), 3);
+  A.achat = round(A.achat * Math.pow(CAL.logement.partProprietaires.valeur / res.proprio, 1.5 * damp), 3);
   corr.M = corr.F = res.extraMort; setMortality();
+  if (it > NIT - KEEP) hist.push(JSON.parse(JSON.stringify({ fecondite: A.fecondite, rencontre: A.rencontre, separation: A.separation, achat: A.achat })));
 }
+const avg = f => round(hist.reduce((s, h) => s + f(h), 0) / hist.length, 3);
+for (const g in A.fecondite) A.fecondite[g] = avg(h => h.fecondite[g]);
+A.rencontre = avg(h => h.rencontre); A.separation = avg(h => h.separation); A.achat = avg(h => h.achat);
 res = round1('final', 24);
+
+// Contrôle : emplois locaux gagnés ou perdus quand les emplois des entreprises exportatrices varient (variations sur 3 ans)
+function multiplier() {
+  delete require.cache[require.resolve('./engine.js')]; require('./engine.js');
+  const E = globalThis.Societe, sect = n => (E.LIEUX.find(l => l.nom === n) || {}).secteur;
+  let sxy = 0, sxx = 0;
+  for (let i = 0; i < 8; i++) {
+    const S = E.create({ id: 'mul' + i, seed: 2000 + i, fate: 91 + i * 7, pop: 400 }), X = [], L = [];
+    for (let d = 0; d < 365 * 55; d++) { E.step(S); if (d > 365 * 15 && d % 365 === 0) { let x = 0, l = 0; for (const p of S.people) if (p.alive && p.job) { const k = sect(p.job); if (k === 'export') x++; else if (k === 'local') l++; } X.push(x); L.push(l); } }
+    for (let t = 3; t < X.length; t++) { const dx = X[t] - X[t - 3]; sxy += dx * (L[t] - L[t - 3]); sxx += dx * dx; }
+  }
+  return sxy / sxx;
+}
+const mult = multiplier();
+console.log('Multiplicateur local', mult.toFixed(2));
 
 // Écrit les paramètres ajustés
 const calPath = path.join(__dirname, 'calibration.js');
@@ -158,6 +180,7 @@ row('Gini du patrimoine des ménages', '0,637', num(m.gini / m.n), 'insee_patrim
 row('Part du patrimoine des 10 % des ménages les plus dotés', '46 %', pct(m.top10 / m.n) + ' (46 % au départ)', 'insee_patrimoine', false);
 row('Ménages propriétaires de leur logement', '57,7 %', pct(m.proprio / m.n), 'sdes_proprietaires', true);
 row('Propriétaires qui remboursent un crédit', '34,7 %', pct(m.accedants / m.n), 'insee_statut_occupation', false);
+row('Emplois locaux par emploi exportateur (multiplicateur local)', '1,6 (long terme, avec migrations)', num(mult) + ' (sur 3 ans, sans migrations)', 'moretti_2010', false);
 row('Adultes dans une autre classe que leur origine', '65 % (6 groupes)', pct(m.mobilite / m.n), 'insee_mobilite', false);
 
 const hyp = [];
@@ -176,6 +199,13 @@ ${rows.join('\n')}
 
 ## Effets tirés d'études et appliqués directement
 
+- **Décisions** : pour chaque grand choix, l'habitant note ses options en additionnant des raisons, et choisit avec une part de hasard (modèle logit à utilité aléatoire, [McFadden 1974](${S.mcfadden_1974.url})). Les raisons sont gardées dans sa fiche.
+- Avoir un enfant : décision du couple, selon l'âge de la mère (rythme calé sur l'INSEE), le nombre d'enfants que chacun souhaite (INED 2024 : 0 pour 12 %, 1 pour 18 %, 2 pour 46 %, 3 ou plus pour 23 %), le chômage de l'un ou l'autre (rapports de chances 1,08 pour les femmes et 0,91 pour les hommes, [Alderotti et al. 2021](${S.alderotti_2021.url})) et les naissances récentes chez les ami·es ([Balbo et Barban 2014](${S.balbo_barban_2014.url})).
+- Se mettre en couple : chacun choisit parmi les célibataires croisés (âge, milieu, valeurs, caractère) ou préfère rester seul·e ; l'autre doit accepter à son tour.
+- Se séparer : chacun des deux peut décider de partir ; une perte d'emploi récente multiplie le risque par 1,22 (celle de l'épouse) ou 1,09 (celle du mari) pendant 13 ans ([Eliason 2012](${S.eliason_2012.url})).
+- Emploi : un chômeur compare jusqu'à trois offres (salaire, présence d'un proche). Les entreprises qui vendent hors de la ville suivent la conjoncture nationale ; commerces et services suivent les dépenses des habitants (multiplicateur local, [Moretti 2010](${S.moretti_2010.url})). Le multiplicateur obtenu reste proche de zéro : à améliorer.
+- Logement : un ménage qui peut emprunter compare le loyer au coût de l'achat, et tient compte de sa famille et du chômage autour de lui.
+- Élections tous les 5 ans : chaque adulte vote pour ou contre plus de bourses d'études selon ses valeurs, ses enfants, sa classe et son diplôme ; le résultat change l'accès aux études.
 - Isolement social : risque de décès × ${CAL.mortalite.isolementOR.valeur} pour les personnes ayant moins de 2 proches ([Holt-Lunstad 2010](${S.holt_lunstad.url})).
 - Personnalité : corrélations publiées converties en effet par écart-type (d de Cohen) ([Roberts et al. 2007](${S.roberts_2007.url})) : conscienciosité et extraversion protègent de la mortalité ; névrosisme et faible conscienciosité augmentent le risque de divorce.
 - Chômage par diplôme : risques mensuels d'entrée et de sortie du chômage dérivés des taux INSEE 2023 et d'une durée moyenne de chômage.

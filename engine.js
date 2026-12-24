@@ -30,6 +30,28 @@
   // Effet multiplicatif sur un risque à partir d'une corrélation publiée (r → d de Cohen, utilisé comme log-risque par écart-type)
   const rEffect = (r, x) => Math.exp(CAL.rToD(r) * zOf(x));
   const logit = p => Math.log(p / (1 - p));
+  const ln = Math.log;
+
+  // ===== Décisions =====
+  // Chaque option reçoit une note : la somme de raisons [libellé, poids]. Le choix garde une part de hasard
+  // (modèle logit à utilité aléatoire, McFadden 1974) : l'option la mieux notée l'emporte le plus souvent, pas toujours.
+  function choose(S, opts) {
+    let mx = -Infinity;
+    for (const o of opts) { o.u = o.terms.reduce((s, t) => s + t[1], 0); if (o.u > mx) mx = o.u; }
+    let z = 0; for (const o of opts) { o.w = Math.exp(o.u - mx); z += o.w; }
+    let x = S.r() * z, k = 0;
+    while (k < opts.length - 1 && (x -= opts[k].w) > 0) k++;
+    opts[k].prob = opts[k].w / z;
+    return opts[k];
+  }
+  // Décision oui / non : « non » vaut 0 ; les raisons sont celles de l'option « oui »
+  function decide(S, terms) { const o = choose(S, [{ terms }, { terms: [] }]); return o.terms === terms ? o.prob : 0; }
+  // Garde en mémoire les grandes décisions et leurs principales raisons
+  function remember(S, p, quoi, terms, prob) {
+    const why = terms.filter(t => t[0] && Math.abs(t[1]) >= 0.08).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1])).slice(0, 4).map(t => [t[0], t[1] > 0 ? 1 : -1]);
+    (p.choix || (p.choix = [])).push({ d: S.day, q: quoi, p: Math.round(100 * prob), why });
+    if (p.choix.length > 25) p.choix.shift();
+  }
   // Cibles d'éducation par classe d'origine (populaire, moyenne, aisée)
   const ED = CAL.education;
   const P_SUP = [ED.superieur.populaire, ED.superieurMoyenne.valeur, ED.superieurAise.valeur];
@@ -58,16 +80,17 @@
     { nom: 'Les Hauts', x0: 0.03, x1: 0.28, y0: 0.08, y1: 0.92 }
   ];
   const LIEUX = [
-    { nom: 'Usine Delmas', type: 'travail', edu: 0, x: 0.86, y: 0.20 },
-    { nom: 'Port', type: 'travail', edu: 0, x: 0.92, y: 0.62 },
-    { nom: 'Entrepôt Nord', type: 'travail', edu: 0, x: 0.72, y: 0.12 },
-    { nom: 'Supermarché', type: 'travail', edu: 0, x: 0.70, y: 0.80 },
-    { nom: 'Commerces', type: 'travail', edu: 1, x: 0.45, y: 0.80 },
-    { nom: 'Hôpital', type: 'travail', edu: 1, x: 0.52, y: 0.22 },
-    { nom: 'Mairie', type: 'travail', edu: 1, x: 0.40, y: 0.48 },
-    { nom: 'Bureaux Horizon', type: 'travail', edu: 2, x: 0.34, y: 0.20 },
-    { nom: 'Cabinet Laurent', type: 'travail', edu: 3, x: 0.18, y: 0.30 },
-    { nom: 'Banque', type: 'travail', edu: 2, x: 0.22, y: 0.70 },
+    // secteur : « export » vend hors de la ville (suit la conjoncture nationale), « local » vend aux habitants, « public »
+    { nom: 'Usine Delmas', type: 'travail', edu: 0, secteur: 'export', x: 0.86, y: 0.20 },
+    { nom: 'Port', type: 'travail', edu: 0, secteur: 'export', x: 0.92, y: 0.62 },
+    { nom: 'Entrepôt Nord', type: 'travail', edu: 0, secteur: 'export', x: 0.72, y: 0.12 },
+    { nom: 'Supermarché', type: 'travail', edu: 0, secteur: 'local', x: 0.70, y: 0.80 },
+    { nom: 'Commerces', type: 'travail', edu: 1, secteur: 'local', x: 0.45, y: 0.80 },
+    { nom: 'Hôpital', type: 'travail', edu: 1, secteur: 'public', x: 0.52, y: 0.22 },
+    { nom: 'Mairie', type: 'travail', edu: 1, secteur: 'public', x: 0.40, y: 0.48 },
+    { nom: 'Bureaux Horizon', type: 'travail', edu: 2, secteur: 'export', x: 0.34, y: 0.20 },
+    { nom: 'Cabinet Laurent', type: 'travail', edu: 3, secteur: 'local', x: 0.18, y: 0.30 },
+    { nom: 'Banque', type: 'travail', edu: 2, secteur: 'local', x: 0.22, y: 0.70 },
     { nom: 'École', type: 'ecole', edu: 0, x: 0.56, y: 0.55 },
     { nom: 'Université', type: 'fac', edu: 0, x: 0.26, y: 0.50 },
     { nom: 'Parc', type: 'parc', edu: 0, x: 0.47, y: 0.62 }
@@ -129,7 +152,6 @@
   function tryBuy(S, p, P, w, imm) {
     const L = CAL.logement, q = p.partner ? S.byId.get(p.partner) : null;
     if (!p.job || (q && q.parts && q.parts.im > 0)) return;
-    if (S.r() >= A.achat) return; // envie et occasion d'acheter cette année (paramètre calé sur le taux de propriétaires)
     const revenu = p.salaire + (q && q.job ? q.salaire : 0);
     const t = L.credit.taux, n = L.credit.dureeMois, f = L.fraisNotaire.valeur;
     const apport = Math.max(0, P.ep) + Math.max(0, P.pl);
@@ -139,6 +161,18 @@
     const prix = Math.min(prixMax, Math.max(L.prixMoyen.valeur, w * imm));
     if (apport < f * prix) return;
     const emprunt = Math.max(0, prix * (1 + f) - apport), cash = prix * (1 + f) - emprunt;
+    // Décision : comparer chaque mois le loyer actuel au coût d'un achat (intérêts, rendement perdu de l'apport,
+    // frais de notaire étalés, moins la plus-value attendue), puis la famille et la sécurité de l'emploi
+    const DC = CAL.decisions, TE = L.tauxEffortLocataire, loyer = revenu * (p.cls === 0 ? TE.social : TE.prive);
+    const cout = emprunt * t / 12 + (cash - prix * f) * CAL.patrimoine.actifs.placements.reel / 12 + prix * f / (12 * DC.dureeDetentionAns.valeur) - prix * CAL.patrimoine.actifs.immobilier.plusValue / 12;
+    const terms = [['envie de devenir propriétaire', logit(A.achat)], [loyer > cout ? 'moins cher que le loyer' : 'plus cher que le loyer', DC.achatPoidsFinancier.valeur * (loyer - cout) / revenu]];
+    const kids = p.children.some(id => { const c = S.byId.get(id); return c && c.alive && ageOf(S, c) < 18; });
+    if (q && kids) terms.push(['famille à loger', DC.achatFamille.valeur]);
+    const chom = tieList(S, p).filter(x => x.statut === 'actif');
+    if (chom.length >= 3) { const u = chom.filter(x => !x.job).length / chom.length; if (u > 0.1) terms.push(['chômage autour de soi', -5 * (u - 0.1)]); }
+    const pr = decide(S, terms);
+    if (!pr) return;
+    remember(S, p, 'Décide d\'acheter un logement à ' + Math.round(prix).toLocaleString('fr-FR') + ' €', terms, pr);
     const fromEp = Math.min(Math.max(0, P.ep), cash); P.ep -= fromEp; P.pl -= cash - fromEp;
     P.im = prix; P.dette = emprunt; P.mens = emprunt > 0 ? annuite(emprunt, t, n) : 0;
     p.wealth = partsSum(P);
@@ -260,12 +294,23 @@
       ouv: r(), cons: r(), extra: r(), nevr: r(), amb: r(),
       trad: clamp(o.trad ?? 0.5, 0, 1),
       rt: o.rt ?? norm(S), // talent d'investisseur, en écarts-types
+      desired: 0, lastBirth: -1e9, jobLoss: -1e9,
       ties: {}, partner: null, since: 0, married: false,
       parents: [], children: [], home: { x: o.home.x, y: o.home.y }, alive: true, death: null, cause: null, log: []
     };
+    p.desired = desiredKids(S, p.trad);
     S.people.push(p); S.byId.set(p.id, p);
     return p;
   }
+
+  // Nombre d'enfants souhaité (INED 2024), plus élevé chez les personnes aux valeurs traditionnelles
+  function desiredKids(S, trad) {
+    const F = CAL.fecondite, k = F.liensValeursSouhait.valeur, z = k * zOf(trad) + Math.sqrt(1 - k * k) * norm(S);
+    const u = 0.5 * (1 + erf(z / Math.SQRT2)), parts = F.enfantsSouhaites.parts;
+    let c = 0; for (let i = 0; i < parts.length; i++) { c += parts[i]; if (u < c) return i; }
+    return parts.length - 1;
+  }
+  function erf(x) { const t = 1 / (1 + 0.3275911 * Math.abs(x)), y = 1 - (((((1.061405429 * t - 1.453152027) * t) + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * Math.exp(-x * x); return x >= 0 ? y : -y; }
 
   function inheritTrad(S, a, b) {
     // transmission culturelle : parents + air du temps + part individuelle
@@ -285,15 +330,23 @@
 
   // Probabilité d'études supérieures : la moyenne par classe d'origine est calée sur les données DEPP/Céreq ;
   // personnalité, normes de genre, entourage et politiques publiques déplacent la probabilité autour de cette moyenne.
-  function studyProb(S, p, tieEffect) {
-    let u = logit(P_SUP[p.clsOrig]) + 0.5 * zOf(p.amb) * 0.6 + 0.3 * zOf(p.ouv) * 0.6 + CAL.rToD(0.2) * zOf(p.cons) * 0.6;
-    if (p.sex === 'F') u -= 1.6 * Math.max(0, p.trad - 0.6);
-    u += S.ctx.eduBoost + tieEffect;
-    return sig(u);
+  function studyTerms(S, p, tieEffect) {
+    const t = [['milieu familial', logit(P_SUP[p.clsOrig])],
+      ['ambition', 0.5 * zOf(p.amb) * 0.6], ['curiosité', 0.3 * zOf(p.ouv) * 0.6], ['sérieux', CAL.rToD(0.2) * zOf(p.cons) * 0.6]];
+    if (p.sex === 'F' && p.trad > 0.6) t.push(['normes de genre', -1.6 * (p.trad - 0.6)]);
+    if (S.ctx.eduBoost) t.push(['bourses d\'études', S.ctx.eduBoost]);
+    if (tieEffect) t.push([tieEffect > 0 ? 'proches diplômés' : 'peu de proches diplômés', tieEffect]);
+    return t;
   }
-  function eduDraw(S, p, tieEffect) {
-    const r = S.r;
-    if (r() < studyProb(S, p, tieEffect)) return r() < P_LONG_SI_SUP[p.clsOrig] ? 3 : 2;
+  const studyProb = (S, p, tieEffect) => sig(studyTerms(S, p, tieEffect).reduce((s, x) => s + x[1], 0));
+  function eduDraw(S, p, tieEffect, log) {
+    const r = S.r, terms = studyTerms(S, p, tieEffect), pr = decide(S, terms);
+    if (pr) {
+      const long = [['milieu familial', logit(P_LONG_SI_SUP[p.clsOrig])], ['ambition', 0.6 * zOf(p.amb) * 0.6]];
+      const pl = decide(S, long);
+      if (log) remember(S, p, 'Choisit des études supérieures ' + (pl ? 'longues' : 'courtes'), pl ? terms.concat(long) : terms, pr);
+      return pl ? 3 : 2;
+    }
     return r() < P_SANS[p.clsOrig] / (1 - P_SUP[p.clsOrig]) ? 0 : 1;
   }
 
@@ -303,14 +356,38 @@
     return (SA.debut[e] + (SA.ensemble[e] - SA.debut[e]) * k) * (0.85 + p.amb * 0.3);
   }
 
+  const placeOf = nom => LIEUX.find(l => l.nom === nom) || { edu: 0, secteur: 'public' };
+  // Tension d'un secteur : emplois que ses clients font vivre, rapportés aux emplois occupés (> 1 : il embauche ; < 1 : il licencie)
+  const demandOf = (S, nom) => (S.ctx.tension || {})[placeOf(nom).secteur] ?? 1;
+  // Embauche : la personne compare les offres reçues (salaire, proche dans l'entreprise) et en choisit une
   function hire(S, p, via, silent) {
-    let place;
-    if (via && via.job && placeEdu(via.job) <= p.edu) place = via.job;
-    else { via = null; place = pick(S, LIEUX.filter(l => l.type === 'travail' && l.edu <= p.edu && l.edu >= p.edu - 2)).nom; }
-    p.job = place;
-    p.salaire = Math.round(salaryFor(S, p));
+    const D = CAL.decisions, r = S.r, offers = [];
+    if (via && via.job && placeEdu(via.job) <= p.edu) offers.push({ place: via.job, via });
+    const pool = LIEUX.filter(l => l.type === 'travail' && l.edu <= p.edu && l.edu >= p.edu - 2);
+    const nOff = silent ? 1 : 1 + Math.floor(r() * D.offresEmploi.valeur);
+    for (let i = offers.length; i < nOff; i++) {
+      // les entreprises dont la demande est forte proposent davantage d'offres
+      const tot = pool.reduce((s, l) => s + demandOf(S, l.nom), 0); let x = r() * tot, l = pool[0];
+      for (const c of pool) { x -= demandOf(S, c.nom); if (x <= 0) { l = c; break; } }
+      offers.push({ place: l.nom, via: null });
+    }
+    const base = salaryFor(S, p);
+    const opts = offers.map(o => {
+      const sal = Math.round(base * (0.92 + 0.16 * r()));
+      const ami = tieList(S, p).find(q => q.job === o.place);
+      const terms = [['salaire proposé', D.poidsSalaire.valeur * ln(sal / base)]];
+      if (o.via || ami) terms.push(['un·e proche y travaille', D.poidsReseau.valeur]);
+      return { terms, o, sal, ami: o.via || ami };
+    });
+    const c = opts.length > 1 ? choose(S, opts) : (opts[0].prob = 1, opts[0]);
+    p.job = c.o.place;
+    p.salaire = c.sal;
+    via = c.o.via;
     if (S.obs && !silent) { S.obs.hires = (S.obs.hires || 0) + 1; if (via) S.obs.hiresVia = (S.obs.hiresVia || 0) + 1; }
-    if (!silent) ev(S, p, 'Embauche à ' + p.job + ' (' + p.salaire + ' €/mois)' + (via ? ', grâce à ' + nameOf(via) : '') + '.');
+    if (!silent) {
+      ev(S, p, 'Embauche à ' + p.job + ' (' + p.salaire + ' €/mois)' + (via ? ', grâce à ' + nameOf(via) : '') + (opts.length > 1 ? ', parmi ' + opts.length + ' offres' : '') + '.');
+      if (opts.length > 1) remember(S, p, 'Choisit un emploi à ' + p.job + ' parmi ' + opts.length + ' offres', c.terms, c.prob);
+    }
   }
   const placeEdu = nom => (LIEUX.find(l => l.nom === nom) || { edu: 0 }).edu;
 
@@ -392,7 +469,24 @@
     const r = S.r, C = S.ctx;
     const newYear = Math.floor(S.day / Y) !== Math.floor((S.day - M) / Y);
     if (newYear) { yearEvents(S); S.nvSorted = null; }
-    C.econ = 1 + 0.2 * Math.sin(2 * Math.PI * S.day / (Y * 8)) - (C.recession ? 0.45 : 0) + (C.boom ? 0.3 : 0);
+    // Demande adressée aux entreprises : nationale pour celles qui vendent hors de la ville,
+    // dépenses des habitants du mois précédent pour les commerces et services locaux (multiplicateur local, Moretti 2010)
+    const conso = S.lastConso || 0;
+    C.consoRef = C.consoRef ? C.consoRef + (conso - C.consoRef) / 36 : conso;
+    C.demande = {
+      export: 1 - (C.recession ? CAL.histoire.recessionProfondeur.valeur : 0),
+      local: C.consoRef > 0 ? clamp(conso / C.consoRef, 0.3, 2) : 1,
+      public: 1
+    };
+    const N = { export: 0, local: 0, public: 0 };
+    for (const p of S.people) if (p.alive && p.statut === 'actif' && p.job) N[placeOf(p.job).secteur]++;
+    // Chaque secteur vise ses effectifs habituels (moyenne sur 10 ans) multipliés par la demande du moment
+    C.nref = C.nref || {}; C.tension = {};
+    for (const k in N) {
+      C.nref[k] = C.nref[k] == null ? N[k] : C.nref[k] + (N[k] - C.nref[k]) / 120;
+      C.tension[k] = clamp(C.nref[k] * C.demande[k] / Math.max(1, N[k]), 0.3, 2);
+    }
+    C.econ = (C.demande.export + C.demande.local + 1) / 3;
 
     socialize(S, false);
     const alive = S.people.filter(p => p.alive);
@@ -400,7 +494,15 @@
     const singles = [];
     for (const p of alive) { monthPerson(S, p, n); if (p.alive && !p.partner && ageOf(S, p) >= 18) singles.push(p); }
 
-    // Rencontres amoureuses : surtout dans l'entourage, parfois par hasard
+    // Rencontres amoureuses : l'occasion vient de l'entourage ou du hasard ; chacun choisit parmi les personnes croisées
+    // ou préfère rester seul·e, et l'autre doit accepter à son tour
+    const attrait = (x, y) => [
+      ['écart d\'âge', -Math.abs(ageOf(S, x) - ageOf(S, y)) / 5],
+      ['milieu social', x.cls === y.cls ? 0 : ln(0.75)],
+      ['valeurs', ln(1.2 - Math.abs(x.trad - y.trad))],
+      ['caractère sociable', ln(0.5 + y.extra)]
+    ];
+    const SEUL = ln(0.15);
     for (const p of singles) {
       if (p.partner || !p.alive) continue;
       const age = ageOf(S, p);
@@ -408,23 +510,27 @@
       if (r() > pm) continue;
       const wantSame = r() < 0.06;
       const fromTies = tieList(S, p).filter(q => !q.partner && ageOf(S, q) >= 18);
-      let best = null, bs = 0.15;
+      const opts = [{ terms: [['rester seul·e', SEUL]], q: null }], seen = new Set();
       for (let i = 0; i < 12; i++) {
         const q = (fromTies.length && r() < CAL.couple.rencontreDansEntourage.valeur * 0.7) ? fromTies[Math.floor(r() * fromTies.length)] : singles[Math.floor(r() * singles.length)];
-        if (q === p || q.partner || !q.alive) continue;
+        if (q === p || q.partner || !q.alive || seen.has(q.id)) continue;
         if ((q.sex === p.sex) !== wantSame) continue;
         if (p.parents.includes(q.id) || q.parents.includes(p.id) || (p.parents.length && p.parents[0] === q.parents[0])) continue;
-        const da = Math.abs(ageOf(S, q) - age);
-        const sc = Math.exp(-da / 5) * (q.cls === p.cls ? 1 : 0.75) * (1.2 - Math.abs(q.trad - p.trad)) * (0.5 + q.extra) * (0.4 + 1.2 * r()); // part de coup de foudre
-        if (sc > bs) { bs = sc; best = q; }
+        seen.add(q.id); opts.push({ terms: attrait(p, q), q });
       }
-      if (best) {
-        const met = p.ties[best.id] ? 'rencontré·e dans son entourage' : 'rencontré·e par hasard';
-        if (S.obs) { S.obs.unions = (S.obs.unions || 0) + 1; if (p.ties[best.id]) S.obs.unionsTies = (S.obs.unionsTies || 0) + 1; if (best.cls === p.cls) S.obs.unionsSameCls = (S.obs.unionsSameCls || 0) + 1; }
-        couple(S, p, best); tie(p, best, 1);
-        ev(S, p, 'Se met en couple avec ' + nameOf(best) + ' (' + met + ').');
-        ev(S, best, 'Se met en couple avec ' + nameOf(p) + '.');
-      }
+      const c = choose(S, opts), best = c.q;
+      if (!best) continue;
+      // l'autre personne décide à son tour
+      const back = attrait(best, p); back.push(['plutôt que rester seul·e', -SEUL]);
+      const pb = decide(S, back);
+      if (!pb) continue;
+      const met = p.ties[best.id] ? 'rencontré·e dans son entourage' : 'rencontré·e par hasard';
+      if (S.obs) { S.obs.unions = (S.obs.unions || 0) + 1; if (p.ties[best.id]) S.obs.unionsTies = (S.obs.unionsTies || 0) + 1; if (best.cls === p.cls) S.obs.unionsSameCls = (S.obs.unionsSameCls || 0) + 1; }
+      couple(S, p, best); tie(p, best, 1);
+      ev(S, p, 'Se met en couple avec ' + nameOf(best) + ' (' + met + ').');
+      ev(S, best, 'Se met en couple avec ' + nameOf(p) + '.');
+      remember(S, p, 'Choisit ' + nameOf(best) + ' parmi ' + (opts.length - 1) + ' personne' + (opts.length > 2 ? 's' : '') + ' rencontrée' + (opts.length > 2 ? 's' : ''), c.terms, c.prob);
+      remember(S, best, 'Accepte de se mettre en couple avec ' + nameOf(p), back, pb);
     }
     // Les normes collectives suivent lentement les valeurs des habitants, avec une tendance séculaire à la modernisation
     const adults = alive.filter(p => p.alive && ageOf(S, p) >= 18);
@@ -441,18 +547,34 @@
   function yearEvents(S) {
     const r = S.r, C = S.ctx;
     if (C.recession > 0) { if (!--C.recession) hist(S, 'Fin de la récession.'); }
-    else if (!C.boom && r() < CAL.histoire.recessionParAn.valeur) { C.recession = 1; hist(S, 'Une récession frappe la ville.'); }
-    if (C.boom > 0) { if (!--C.boom) hist(S, 'Fin de la période de prospérité.'); }
-    else if (!C.recession && r() < 0.05) { C.boom = 2 + Math.floor(r() * 2); hist(S, 'Période de prospérité : les entreprises embauchent.'); }
+    else if (r() < CAL.histoire.recessionParAn.valeur) { C.recession = 1; hist(S, 'Récession nationale : les entreprises qui vendent hors de la ville perdent des commandes.'); }
+    // Le commerce local suit les dépenses des habitants : ralentissement ou reprise qui naissent dans la ville
+    const dl = C.demande ? C.demande.local : 1;
+    if (!C.localBas && dl < 0.93) { C.localBas = true; hist(S, 'Les habitants dépensent moins : les commerces et services de la ville ralentissent.'); }
+    else if (C.localBas && dl > 0.98) { C.localBas = false; hist(S, 'Les dépenses des habitants repartent : le commerce local se redresse.'); }
     if (C.epidemie > 0) { if (!--C.epidemie) hist(S, 'L\'épidémie recule.'); }
     else if (r() < CAL.histoire.epidemieMajeureParAn.valeur) { C.epidemie = 1; hist(S, 'Une épidémie touche la ville.'); }
-    if (C.eduBoost < 1 && r() < CAL.histoire.reformeEducativeParAn.valeur) { C.eduBoost += 0.15; hist(S, 'Réforme éducative : bourses pour les études supérieures.'); }
-    if (r() < CAL.histoire.mouvementValeursParAn.valeur) { shiftValues(S, -0.06); hist(S, 'Mouvement social : les mœurs se libéralisent.'); }
-    else if (r() < CAL.histoire.mouvementValeursParAn.valeur * 0.8) { shiftValues(S, +0.06); hist(S, 'Retour des valeurs traditionnelles.'); }
+    if (Math.floor(S.day / Y) % CAL.decisions.electionTousLesAns.valeur === 0) election(S);
   }
-  function shiftValues(S, d) {
-    S.ctx.trad = clamp(S.ctx.trad + d, 0, 1);
-    for (const p of S.people) if (p.alive) p.trad = clamp(p.trad + d * (ageOf(S, p) < 35 ? 1.3 : 0.6) * (0.5 + p.ouv), 0, 1);
+  // Élections : chaque adulte vote pour ou contre davantage de bourses d'études, selon ses valeurs et ses intérêts
+  function election(S) {
+    const V = CAL.decisions.vote, C = S.ctx;
+    let oui = 0, n = 0;
+    for (const p of S.people) {
+      if (!p.alive || ageOf(S, p) < 18) continue;
+      const jeunes = ageOf(S, p) < 30 || p.children.some(id => { const c = S.byId.get(id); return c && c.alive && ageOf(S, c) < 18; });
+      const terms = [['valeurs progressistes', V.valeurs * (0.5 - p.trad)]];
+      if (jeunes) terms.push(['enfants ou jeunesse', V.enfants]);
+      if (p.cls === 2) terms.push(['impôts plus lourds', V.impots]);
+      if (p.edu >= 2) terms.push(['diplômé·e du supérieur', V.diplome]);
+      n++; if (decide(S, terms)) oui++;
+    }
+    if (!n) return;
+    const part = oui / n, pc = Math.round(100 * part) + ' %', E = CAL.decisions.effetBourses.valeur;
+    // la ville part du niveau actuel de bourses (0) ; chaque élection peut l'augmenter ou le réduire d'un cran, dans une limite de deux crans
+    if (part > 0.5 && C.eduBoost < 2 * E - 1e-9) { C.eduBoost += E; hist(S, 'Élections : ' + pc + ' des électeurs votent pour plus de bourses d\'études, qui sont augmentées.'); }
+    else if (part < 0.5 && C.eduBoost > -2 * E + 1e-9) { C.eduBoost -= E; hist(S, 'Élections : seulement ' + pc + ' pour les bourses d\'études, qui sont réduites.'); }
+    else hist(S, 'Élections : ' + pc + ' pour plus de bourses d\'études ; rien ne change.');
   }
 
   function monthPerson(S, p, n) {
@@ -485,7 +607,7 @@
     // --- Parcours scolaire : l'entourage compte (part des proches diplômés) ---
     if (p.statut === 'enfant' && age >= 18) {
       const educated = ties.length ? ties.filter(q => q.edu >= 2).length / ties.length : 0;
-      p.edu = eduDraw(S, p, 1.0 * (educated - 0.3));
+      p.edu = eduDraw(S, p, 1.0 * (educated - 0.3), true);
       if (S.obs) { const O = S.obs.edu || (S.obs.edu = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]); O[p.clsOrig][p.edu]++; }
       if (p.edu >= 2) { p.statut = 'étudiant'; ev(S, p, 'Obtient le bac et entre dans le supérieur.'); }
       else { p.statut = 'actif'; ev(S, p, p.edu ? 'Obtient un diplôme du secondaire et cherche un emploi.' : 'Quitte l\'école sans diplôme.'); }
@@ -502,18 +624,28 @@
     // --- Emploi : le réseau aide à trouver (force des liens faibles) ---
     if (p.statut === 'actif') {
       if (p.job) {
-        const lose = S_LOSE[p.edu] * rEffect(-0.1, p.cons) / C.econ;
-        if (r() < lose) { ev(S, p, 'Perd son emploi à ' + p.job + '.'); p.job = null; p.salaire = 0; }
-        else if (r() < 0.003 * rEffect(0.2, p.cons) * C.econ) { p.amb = Math.min(1, p.amb + 0.15); p.salaire = Math.round(salaryFor(S, p)); ev(S, p, 'Promotion, salaire porté à ' + p.salaire + ' €/mois.'); }
+        // licenciements habituels, plus une partie des sureffectifs quand la demande baisse
+        const dem = demandOf(S, p.job), lose = S_LOSE[p.edu] * rEffect(-0.1, p.cons) / dem + (dem < 1 ? CAL.economie.ajustementEmploi.valeur * (1 - dem) : 0);
+        if (r() < lose) { ev(S, p, 'Perd son emploi à ' + p.job + (dem < 0.95 ? ', faute de commandes' : '') + '.'); p.job = null; p.salaire = 0; p.jobLoss = S.day; }
+        else if (r() < 0.003 * rEffect(0.2, p.cons) * dem) { p.amb = Math.min(1, p.amb + 0.15); p.salaire = Math.round(salaryFor(S, p)); ev(S, p, 'Promotion, salaire porté à ' + p.salaire + ' €/mois.'); }
         else if (S.day % Y < M) p.salaire = Math.round(salaryFor(S, p)); // progression à l'ancienneté
-        else if (p.sex === 'F' && p.partner && r() < 0.004 * Math.max(0, p.trad - 0.5) * 2 && p.children.some(id => { const c = S.byId.get(id); return c && c.alive && ageOf(S, c) < 6; })) {
-          ev(S, p, 'Quitte son emploi pour élever ses enfants.'); p.job = null; p.salaire = 0; p.statut = 'au foyer';
+        else if (p.partner && p.children.some(id => { const c = S.byId.get(id); return c && c.alive && ageOf(S, c) < 6; })) {
+          // Rester au foyer pour élever ses enfants : valeurs, normes de genre, écart de salaire avec le conjoint
+          const q = S.byId.get(p.partner);
+          if (q && q.job && p.trad > 0.5) {
+            const terms = [['envie de s\'occuper des enfants', ln(0.008 * (p.trad - 0.5))], ['salaire du conjoint plus élevé', ln(q.salaire / Math.max(1, p.salaire))]];
+            if (p.sex === 'M') terms.push(['normes de genre', ln(0.15)]);
+            const pr = decide(S, terms);
+            if (pr) { ev(S, p, 'Quitte son emploi pour élever ses enfants.'); remember(S, p, 'Quitte son emploi pour élever ses enfants', terms, pr); p.job = null; p.salaire = 0; p.statut = 'au foyer'; }
+          }
         }
       } else {
         // Un quart des emplois sont trouvés par relations (INSEE) : sans réseau, on cherche un peu moins vite
         const working = ties.filter(q => q.job);
         const net = Math.min(1, working.length / 3);
-        const find = F_FIND * C.econ * (0.8 + 0.4 * net);
+        const dPool = LIEUX.filter(l => l.type === 'travail' && l.edu <= p.edu && l.edu >= p.edu - 2);
+        const dem = dPool.reduce((s, l) => s + demandOf(S, l.nom), 0) / dPool.length;
+        const find = F_FIND * dem * (0.8 + 0.4 * net);
         if (r() < find) hire(S, p, working.length && r() < CAL.emploi.viaReseau.valeur / Math.max(0.3, net) * net ? pick(S, working) : null);
       }
     } else if (p.statut === 'au foyer' && (!p.partner || r() < 0.01 * (1 - p.trad))) {
@@ -535,6 +667,7 @@
       const P = partsOf(p), q = p.partner ? S.byId.get(p.partner) : null;
       const inc = incomeOf(p), rate = tauxEpargne(S, niveauDeVie(S, p));
       let net = rate * inc;
+      S.month.conso = (S.month.conso || 0) + inc - net;
       // Un ménage qui rembourse son logement y consacre ce qu'il paierait en loyer (la mensualité sort de l'épargne du titulaire du crédit)
       const owner = P.im > 0 ? P : q && q.parts && q.parts.im > 0 ? q.parts : null;
       const TE = CAL.logement.tauxEffortLocataire, h = p.cls === 0 ? TE.social : TE.prive;
@@ -556,14 +689,30 @@
           ev(S, p, 'Se marie avec ' + nameOf(q) + '.'); ev(S, q, 'Se marie avec ' + nameOf(p) + '.');
           chron(S, 'Mariage de ' + nameOf(p) + ' et ' + nameOf(q) + '.', p.id);
         } else {
-          const PD = CAL.couple.personnaliteDivorce;
-          const stress = (p.wealth + q.wealth < 0 ? 1.8 : 1) * (1 + 1.5 * (0.6 - (p.happy + q.happy) / 2)) * rEffect(PD.nevr, (p.nevr + q.nevr) / 2) * rEffect(PD.cons, (p.cons + q.cons) / 2) * (1.6 - 1.2 * tr);
-          if (r() < A.separation * stress * (p.married ? 0.7 : 1.4)) {
+          // Chacun des deux peut décider de partir : base calée, tensions du couple, personnalité, valeurs, perte d'emploi récente
+          const PD = CAL.couple.personnaliteDivorce, PE = CAL.couple.perteEmploiDivorce;
+          const recent = x => S.day - x.jobLoss < PE.ans * Y;
+          const vues = [p, q].map(x => {
+            const t = [['usure du couple', ln(A.separation / 2)]];
+            if (p.wealth + q.wealth < 0) t.push(['dettes', ln(1.8)]);
+            t.push(['bien-être', ln(1 + 1.5 * (0.6 - x.happy))]);
+            t.push(['tempérament anxieux', CAL.rToD(PD.nevr) * zOf(x.nevr)]);
+            t.push(['peu de constance', CAL.rToD(PD.cons) * zOf(x.cons)]);
+            t.push(['valeurs', ln(1.6 - 1.2 * tr)]);
+            t.push([p.married ? 'engagement du mariage' : 'union libre', ln(p.married ? 0.7 : 1.4)]);
+            const fe = [p, q].find(y => y.sex === 'F' && recent(y)), ho = [p, q].find(y => y.sex === 'M' && recent(y));
+            if (fe) t.push(['perte d\'emploi de ' + (fe === x ? 'soi' : nameOf(fe)), ln(PE.F)]);
+            if (ho) t.push(['perte d\'emploi de ' + (ho === x ? 'soi' : nameOf(ho)), ln(PE.M)]);
+            return t;
+          });
+          const pp = decide(S, vues[0]), pq = pp ? 0 : decide(S, vues[1]);
+          if (pp || pq) {
+            const who = pp ? p : q; remember(S, who, 'Décide de quitter ' + nameOf(pp ? q : p), vues[pp ? 0 : 1], pp || pq);
             if (p.married) { S.totals.divorces = (S.totals.divorces || 0) + 1; if (S.obs) S.obs.divorces = (S.obs.divorces || 0) + 1; }
             p.partner = q.partner = null; p.married = q.married = false; S.totals.separations++;
             ev(S, p, 'Se sépare de ' + nameOf(q) + '.'); ev(S, q, 'Se sépare de ' + nameOf(p) + '.');
             chron(S, 'Séparation de ' + nameOf(p) + ' et ' + nameOf(q) + '.', p.id);
-            const mover = r() < 0.5 ? p : q; moveWithKids(S, mover, newHome(S, mover.cls));
+            const mover = who; moveWithKids(S, mover, newHome(S, mover.cls));
             if (mover.statut === 'au foyer') mover.statut = 'actif';
           }
         }
@@ -572,11 +721,23 @@
           const fa = ageOf(S, f);
           const common = f.children.filter(id => m.children.includes(id)).length;
           const g = fecGroup(fa);
-          if (g && common < 6) {
-            // Taux par âge calés sur l'INSEE (voir calibrate.js) ; les valeurs et le nombre d'enfants déjà nés modulent autour de la moyenne
+          if (g && common < 8) {
+            // Décision du couple : rythme de base par âge (calé sur l'INSEE), nombre d'enfants souhaité par chacun (INED),
+            // emploi (Alderotti 2021), naissances récentes chez les amis (Balbo et Barban 2014)
+            const FE = CAL.fecondite, terms = [['âge de la mère', logit(A.fecondite[g] / 12)]];
+            for (const x of [f, m]) {
+              const gap = x.desired - x.children.length;
+              if (gap <= 0) terms.push([(x === f ? 'elle' : 'lui') + ' : a déjà les enfants souhaités', ln(FE.auDelaDuSouhait.valeur) / 2]);
+              else terms.push([(x === f ? 'elle' : 'lui') + ' : souhaite ' + (x.children.length ? 'un autre enfant' : 'un enfant'), 0]);
+            }
+            if (f.statut === 'actif' && !f.job) terms.push(['elle : au chômage', ln(FE.chomage.F)]);
+            if (m.statut === 'actif' && !m.job) terms.push(['lui : au chômage', ln(FE.chomage.M)]);
+            const AP = FE.amisParents, amis = [f, m].some(x => tieList(S, x).some(y => !x.parents.includes(y.id) && !x.children.includes(y.id) && S.day - y.lastBirth >= AP.deMois * M && S.day - y.lastBirth <= AP.aMois * M));
+            if (amis) terms.push(['des ami·es viennent d\'avoir un enfant', 1.6 * AP.probit]);
             const cap = n > 900 ? Math.pow(900 / n, 3) : 1;
-            const parity = common === 0 ? 1.2 : common === 1 ? 1.1 : common === 2 ? 0.45 : 0.3;
-            if (r() < A.fecondite[g] / 12 * (0.6 + 0.8 * tr) * parity * (C.recession ? 0.9 : 1) * cap) birth(S, f, m);
+            if (cap < 1) terms.push(['', ln(cap)]);
+            const pr = decide(S, terms);
+            if (pr) { birth(S, f, m); if (f.children.length <= f.desired) { remember(S, f, 'Décide avec ' + nameOf(m) + ' d\'avoir un enfant', terms, pr); remember(S, m, 'Décide avec ' + nameOf(f) + ' d\'avoir un enfant', terms, pr); } }
           }
         }
       }
@@ -602,7 +763,7 @@
     const r = S.r;
     const c = person(S, { sex: r() < 0.51 ? 'M' : 'F', age: 0, cls: Math.max(f.cls, m.cls), nom: r() < 0.75 ? m.nom : f.nom, home: f.home, trad: inheritTrad(S, f, m),
       rt: CAL.patrimoine.talentRendement.transmission * ((f.rt || 0) + (m.rt || 0)) / 2 + Math.sqrt(1 - CAL.patrimoine.talentRendement.transmission ** 2) * norm(S) });
-    c.birth = S.day; c.health = 0.95; c.parents = [f.id, m.id];
+    c.birth = S.day; c.health = 0.95; c.parents = [f.id, m.id]; f.lastBirth = m.lastBirth = S.day;
     f.children.push(c.id); m.children.push(c.id);
     tie(c, f, 1); tie(c, m, 1);
     S.totals.naissances++; S.month.naissances++;
@@ -691,7 +852,8 @@
       mobilite: adults.length ? adults.filter(p => p.cls !== p.clsOrig).length / adults.length : 0,
       naissances: S.month.naissances, deces: S.month.deces
     });
-    S.month = { naissances: 0, deces: 0 };
+    S.lastConso = S.month.conso || 0;
+    S.month = { naissances: 0, deces: 0, conso: 0 };
   }
 
   root.Societe = { create, step, ageOf, nameOf, tieList, hazard, CAL, CLASSES, EDU, TRAITS, QUARTIERS, LIEUX, Y, M };

@@ -54,6 +54,12 @@
     pap_notaire: { titre: 'PAP, Les frais de notaire dans l\'ancien : 7 à 8 % du prix de vente', url: 'https://www.pap.fr/acheteur/frais-notaire/les-frais-de-notaire/a1307' },
     insee_epargne_quintile: { titre: 'INSEE Première n°1815 (2020), Plus d\'épargne chez les plus aisés : taux d\'épargne 2,7 % pour les 20 % les plus modestes, 28,4 % pour les 20 % les plus aisés, 15,9 % en moyenne (2017)', url: 'https://www.insee.fr/fr/statistiques/fichier/version-html/4764600/ip1815.pdf' },
     insee_uc: { titre: 'INSEE, Unité de consommation (échelle de l\'OCDE modifiée : 1 ; 0,5 par personne de 14 ans ou plus ; 0,3 par enfant)', url: 'https://www.insee.fr/fr/metadonnees/definition/c1802' },
+    ined_desir_enfant: { titre: 'INED, enquête ERFI 2 (2024), nombre d\'enfants souhaités à 18-49 ans : 0 pour 12 %, 1 pour 18 %, 2 pour 46 %, 3 ou plus pour 23 %', url: 'https://www.ined.fr/sites/default/files/inline-files/-ined-2602-fiche-01.pdf' },
+    alderotti_2021: { titre: 'Alderotti, Vignoli, Baccini, Matysiak (2021), Employment Instability and Fertility in Europe: A Meta-Analysis, Demography (chômage : rapport de chances 1,08 pour les femmes, 0,91 pour les hommes)', url: 'https://flore.unifi.it/bitstream/2158/1215460/5/Alderotti%20et%20al%202021.pdf' },
+    balbo_barban_2014: { titre: 'Balbo et Barban (2014), Does Fertility Behavior Spread among Friends?, American Sociological Review (effet probit 0,137, maximal 1 à 3 ans après la naissance chez l\'ami·e)', url: 'https://www.asanet.org/wp-content/uploads/savvy/journals/ASR/Jun14ASRFeature.pdf' },
+    eliason_2012: { titre: 'Eliason (2012), Lost jobs, broken marriages, Journal of Population Economics (fermetures d\'usines : risque de divorce × 1,22 après la perte d\'emploi de l\'épouse, × 1,09 après celle du mari, jusqu\'à 13 ans)', url: 'https://www.iser.essex.ac.uk/wp-content/uploads/files/working-papers/iser/2004-21.pdf' },
+    moretti_2010: { titre: 'Moretti (2010), Local Multipliers, American Economic Review (chaque emploi industriel crée 1,6 emploi dans les services locaux de la même ville)', url: 'https://eml.berkeley.edu/~moretti/multipliers.pdf' },
+    mcfadden_1974: { titre: 'McFadden (1974), Conditional logit analysis of qualitative choice behavior (modèle de choix à utilité aléatoire)', url: 'https://bibbase.org/network/publication/mcfadden-conditionallogitanalysisofqualitativechoicebehavior-1974' },
     insee_recession_2009: { titre: 'INSEE Première n°1294, Comptes de la Nation 2009 (reculs du PIB : 1975 -1,0 %, 1993 -0,9 %, 2009 -2,6 %)', url: 'https://www.insee.fr/fr/statistiques/1281253' }
   };
 
@@ -82,7 +88,13 @@
       // Naissances pour 100 femmes par an, par groupe d'âge (2024)
       asfr: { '15-24': 1.9, '25-29': 8.8, '30-34': 11.1, '35-39': 6.7, '40-50': 1.0, src: 'insee_fecondite' },
       icf: { valeur: 1.62, src: 'insee_fecondite' },
-      ageMoyenMaternite: { valeur: 31.1, src: 'insee_fecondite' }
+      ageMoyenMaternite: { valeur: 31.1, src: 'insee_fecondite' },
+      // Décision d'avoir un enfant : chaque partenaire a un nombre d'enfants souhaité
+      enfantsSouhaites: { parts: [0.12, 0.18, 0.46, 0.17, 0.06], src: 'ined_desir_enfant', note: '3 ou plus (23 %) réparti en 3 (17 %) et 4 (6 %) : hypothèse' },
+      liensValeursSouhait: { valeur: 0.5, statut: 'hypothese', note: 'corrélation entre valeurs traditionnelles et nombre d\'enfants souhaité ; le sens est établi, pas la valeur' },
+      auDelaDuSouhait: { valeur: 0.15, statut: 'hypothese', note: 'quand le couple a déjà les enfants souhaités, les naissances (non prévues) tombent à 15 % du rythme habituel' },
+      chomage: { F: 1.08, M: 0.91, src: 'alderotti_2021' },
+      amisParents: { probit: 0.137, deMois: 12, aMois: 36, src: 'balbo_barban_2014', note: 'coefficient probit converti en logit (× 1,6)' }
     },
 
     education: {
@@ -125,7 +137,8 @@
       // Lieux de rencontre du premier conjoint (1984-2006) : entourage (amis, études, travail, famille, domicile) ≈ 52 %
       rencontreDansEntourage: { valeur: 0.52, src: 'ined_rencontres', note: 'soirée entre amis 18 %, études 15 %, travail 10 %, famille 6 %, domicile privé 3 %' },
       // Corrélations personnalité-divorce (Roberts 2007) : névrosisme .17, conscienciosité .13
-      personnaliteDivorce: { nevr: 0.17, cons: -0.13, src: 'roberts_2007' }
+      personnaliteDivorce: { nevr: 0.17, cons: -0.13, src: 'roberts_2007' },
+      perteEmploiDivorce: { F: 1.22, M: 1.09, ans: 13, src: 'eliason_2012' }
     },
 
     patrimoine: {
@@ -182,8 +195,26 @@
       recessionParAn: { valeur: 4 / 75, src: 'insee_recession_2009', src2: 'insee_pib_2020' },
       // Épidémies majeures depuis 1950 : grippes de 1957 et 1969 (Bonnet et al. 2022), Covid-19 en 2020 (INSEE)
       epidemieMajeureParAn: { valeur: 3 / 75, src: 'bonnet_2022', src2: 'insee_deces_2020' },
-      reformeEducativeParAn: { valeur: 0.03, statut: 'hypothese', note: 'aucune étude trouvée qui chiffre la fréquence et l\'effet des réformes sur l\'accès au supérieur' },
-      mouvementValeursParAn: { valeur: 0.02, statut: 'hypothese', note: 'chocs ponctuels ; la tendance de fond, elle, est sourcée (valeurs.tendanceAnnuelle)' }
+      recessionProfondeur: { valeur: 0.45, statut: 'hypothese', note: 'baisse de la demande adressée aux entreprises qui vendent hors de la ville pendant une récession nationale' }
+    },
+    // Économie locale : les entreprises qui vendent hors de la ville suivent la conjoncture nationale ;
+    // commerces et services suivent les dépenses des habitants (multiplicateur local)
+    economie: {
+      multiplicateurLocal: { valeur: 1.6, src: 'moretti_2010', note: 'cible de contrôle ; dans le modèle, il découle des dépenses des habitants' },
+      ajustementEmploi: { valeur: 0.1, statut: 'hypothese', note: 'part des sureffectifs licenciée chaque mois quand la demande d\'un secteur baisse' }
+    },
+    // Décisions : chaque option reçoit une note (somme de raisons), le choix garde une part de hasard (logit, McFadden 1974)
+    decisions: {
+      modele: { src: 'mcfadden_1974' },
+      offresEmploi: { valeur: 3, statut: 'hypothese', note: 'nombre maximal d\'offres comparées par un chômeur qui en reçoit' },
+      poidsSalaire: { valeur: 4, statut: 'hypothese', note: 'note par unité de log-salaire dans le choix d\'une offre' },
+      poidsReseau: { valeur: 1.5, statut: 'hypothese', note: 'bonus d\'une offre là où travaille un proche' },
+      achatPoidsFinancier: { valeur: 10, statut: 'hypothese', note: 'note par part du revenu économisée en achetant plutôt qu\'en louant' },
+      achatFamille: { valeur: 0.7, statut: 'hypothese', note: 'bonus d\'achat pour un couple avec enfants' },
+      dureeDetentionAns: { valeur: 10, statut: 'hypothese', note: 'durée de détention sur laquelle l\'acheteur étale les frais de notaire' },
+      electionTousLesAns: { valeur: 5, note: 'rythme des élections nationales (présidentielle, législatives)' },
+      vote: { valeurs: 2, enfants: 0.5, impots: -0.6, diplome: 0.3, statut: 'hypothese', note: 'poids des raisons de voter pour plus de bourses d\'études' },
+      effetBourses: { valeur: 0.15, statut: 'hypothese', note: 'hausse de la note des études supérieures quand une majorité vote les bourses' }
     },
 
     valeurs: {
@@ -196,7 +227,7 @@
     },
 
     // Paramètres internes réglés par calibrate.js (ne pas modifier à la main)
-    ajuste: {"gompertzA":{"M":0.0000345,"F":0.00002143},"classeMult":{"M":[1.24,1,0.807],"F":[1.14,1,0.879]},"fecondite":{"15-24":0.124,"25-29":0.168,"30-34":0.237,"35-39":0.167,"40-50":0.0269},"rencontre":0.00585,"achat":0.0376,"sigmaPatrimoine":0.783,"separation":0.00231}
+    ajuste: {"gompertzA":{"M":0.00003443,"F":0.00002139},"classeMult":{"M":[1.24,1,0.807],"F":[1.14,1,0.879]},"fecondite":{"15-24":0.124,"25-29":0.222,"30-34":0.334,"35-39":0.256,"40-50":0.044},"rencontre":0.00846,"achat":0.0193,"sigmaPatrimoine":0.788,"separation":0.00181}
   };
 
   root.CAL = CAL;

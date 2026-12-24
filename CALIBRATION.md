@@ -1,45 +1,53 @@
 # Calibration du simulateur
 
-Généré par `node calibrate.js` le 2026-12-23. Mesures finales sur 24 villes de 400 habitants, 40 ans simulés après 25 ans de mise en route.
+Généré par `node calibrate.js` le 2026-12-24. Mesures finales sur 24 villes de 400 habitants, 40 ans simulés après 25 ans de mise en route.
 
 - **calé** : le moteur a un paramètre interne ajusté automatiquement pour atteindre la cible.
 - **contrôle** : la valeur découle des règles du modèle ; l'écart avec la cible montre ce qui reste à améliorer.
 
 | Indicateur | Réel (étude) | Simulé | Type | Source |
 |---|---|---|---|---|
-| Espérance de vie hommes | 80,0 ans | 80,1 ans | calé | [INSEE, Bilan démographique 2023, espérance de vie et mortalité](https://www.insee.fr/fr/statistiques/7746166) |
-| Espérance de vie femmes | 85,7 ans | 85,8 ans | calé | [INSEE, Bilan démographique 2023, espérance de vie et mortalité](https://www.insee.fr/fr/statistiques/7746166) |
+| Espérance de vie hommes | 80,0 ans | 80,0 ans | calé | [INSEE, Bilan démographique 2023, espérance de vie et mortalité](https://www.insee.fr/fr/statistiques/7746166) |
+| Espérance de vie femmes | 85,7 ans | 85,7 ans | calé | [INSEE, Bilan démographique 2023, espérance de vie et mortalité](https://www.insee.fr/fr/statistiques/7746166) |
 | Écart cadres-ouvriers (h / f) | 5 / 3 ans | 5 / 3 ans (par construction) | calé | [INSEE, Tables de mortalité par catégorie sociale et par diplôme, 2020-2022](https://www.insee.fr/fr/statistiques/8208818) |
-| Fécondité 15-24 ans (naissances / 100 femmes) | 1,9 | 2,2 | calé | [INSEE Première n°2033, Bilan démographique 2024 (fécondité par âge)](https://insee.fr/fr/statistiques/8327319) |
-| Fécondité 25-29 ans (naissances / 100 femmes) | 8,8 | 8,9 | calé | [INSEE Première n°2033, Bilan démographique 2024 (fécondité par âge)](https://insee.fr/fr/statistiques/8327319) |
+| Fécondité 15-24 ans (naissances / 100 femmes) | 1,9 | 1,8 | calé | [INSEE Première n°2033, Bilan démographique 2024 (fécondité par âge)](https://insee.fr/fr/statistiques/8327319) |
+| Fécondité 25-29 ans (naissances / 100 femmes) | 8,8 | 8,6 | calé | [INSEE Première n°2033, Bilan démographique 2024 (fécondité par âge)](https://insee.fr/fr/statistiques/8327319) |
 | Fécondité 30-34 ans (naissances / 100 femmes) | 11,1 | 12,0 | calé | [INSEE Première n°2033, Bilan démographique 2024 (fécondité par âge)](https://insee.fr/fr/statistiques/8327319) |
-| Fécondité 35-39 ans (naissances / 100 femmes) | 6,7 | 6,9 | calé | [INSEE Première n°2033, Bilan démographique 2024 (fécondité par âge)](https://insee.fr/fr/statistiques/8327319) |
-| Fécondité 40-50 ans (naissances / 100 femmes) | 1,0 | 1,1 | calé | [INSEE Première n°2033, Bilan démographique 2024 (fécondité par âge)](https://insee.fr/fr/statistiques/8327319) |
-| Indicateur conjoncturel de fécondité | 1,62 | 1,71 | contrôle | [INSEE Première n°2033, Bilan démographique 2024 (fécondité par âge)](https://insee.fr/fr/statistiques/8327319) |
-| Femmes en couple à 20 ans | 11,6 % | 14,3 % | contrôle | [INSEE Première, Vivre en couple selon l'âge (2019)](https://www.insee.fr/fr/statistiques/6799089) |
-| Femmes en couple à 35 ans | 72,5 % | 74,6 % | calé | [INSEE Première, Vivre en couple selon l'âge (2019)](https://www.insee.fr/fr/statistiques/6799089) |
-| Femmes en couple à 60 ans | 64,4 % | 71,3 % | contrôle | [INSEE Première, Vivre en couple selon l'âge (2019)](https://www.insee.fr/fr/statistiques/6799089) |
-| Femmes en couple à 80 ans | 40,3 % | 48,7 % | contrôle | [INSEE Première, Vivre en couple selon l'âge (2019)](https://www.insee.fr/fr/statistiques/6799089) |
+| Fécondité 35-39 ans (naissances / 100 femmes) | 6,7 | 6,4 | calé | [INSEE Première n°2033, Bilan démographique 2024 (fécondité par âge)](https://insee.fr/fr/statistiques/8327319) |
+| Fécondité 40-50 ans (naissances / 100 femmes) | 1,0 | 1,0 | calé | [INSEE Première n°2033, Bilan démographique 2024 (fécondité par âge)](https://insee.fr/fr/statistiques/8327319) |
+| Indicateur conjoncturel de fécondité | 1,62 | 1,63 | contrôle | [INSEE Première n°2033, Bilan démographique 2024 (fécondité par âge)](https://insee.fr/fr/statistiques/8327319) |
+| Femmes en couple à 20 ans | 11,6 % | 14,5 % | contrôle | [INSEE Première, Vivre en couple selon l'âge (2019)](https://www.insee.fr/fr/statistiques/6799089) |
+| Femmes en couple à 35 ans | 72,5 % | 71,9 % | calé | [INSEE Première, Vivre en couple selon l'âge (2019)](https://www.insee.fr/fr/statistiques/6799089) |
+| Femmes en couple à 60 ans | 64,4 % | 68,5 % | contrôle | [INSEE Première, Vivre en couple selon l'âge (2019)](https://www.insee.fr/fr/statistiques/6799089) |
+| Femmes en couple à 80 ans | 40,3 % | 46,5 % | contrôle | [INSEE Première, Vivre en couple selon l'âge (2019)](https://www.insee.fr/fr/statistiques/6799089) |
 | Divorces pour 100 mariages | 44 | 42 | calé | [INSEE Première n°1599, Divorces en 2014](https://insee.fr/fr/statistiques/2121566) |
-| Âge moyen au mariage (f / h) | 37,5 / 39,8 ans | 44,8 / 44,4 ans | contrôle | [INSEE, Âge moyen des mariés selon le sexe (2025)](https://www.insee.fr/fr/statistiques/2381500) |
-| Couples formés dans l'entourage | 52 % | 57,3 % | contrôle | [Bozon et Rault, Population 2012, lieux de rencontre du premier conjoint (INED)](https://www.ined.fr/fichier/s_rubrique/177/publi_pdf1_population_fr_2012.3_lieux.de_rencontre_couple.fr.pdf) |
-| Couples de même classe (3 classes) | 38,5 % (5 groupes) | 58,1 % | contrôle | [INSEE, France portrait social 2023, homogamie sociale](https://www.insee.fr/fr/statistiques/7666901) |
-| Accès au supérieur, origine populaire | 39 % | 41,2 % | contrôle | [DEPP, L'état de l'École, Le niveau d'études selon le milieu social (2007)](https://cache.media.education.gouv.fr/file/etat19/78/9/11.Le_niveau_d_etudes_selon_le_milieu_social_129789.pdf) |
-| Accès au supérieur, origine moyenne | 61 % (déduit) | 63,1 % | contrôle | [INSEE, France portrait social 2018, diplômés du supérieur selon la profession du père (FQP 2014-2015)](https://insee.fr/fr/statistiques/fichier/3646143/FPORSOC18n5_F5.5.pdf) |
-| Accès au supérieur, origine aisée | 80 % (déduit) | 83,2 % | contrôle | [Céreq Bref n°452 (2024), Génération 2017, diplôme selon l'origine sociale](https://www.cereq.fr/sites/default/files/2024-11/C%C3%A9req%20Bref%20452.pdf) |
-| Bac+5, origine populaire / aisée | 11 % / 55 % | 12,2 % / 60,4 % | contrôle | [Céreq Bref n°452 (2024), Génération 2017, diplôme selon l'origine sociale](https://www.cereq.fr/sites/default/files/2024-11/C%C3%A9req%20Bref%20452.pdf) |
-| Chômage sans diplôme | 13,3 % | 10,5 % | contrôle | [INSEE, Inégalités face au chômage, enquête Emploi 2023](https://www.insee.fr/fr/statistiques/7767057) |
-| Chômage niveau bac | 8,5 % | 8,7 % | contrôle | [INSEE, Inégalités face au chômage, enquête Emploi 2023](https://www.insee.fr/fr/statistiques/7767057) |
-| Chômage supérieur court / long | 5,0 % / 3,7 % | 6,3 % / 4,0 % | contrôle | [INSEE, Inégalités face au chômage, enquête Emploi 2023](https://www.insee.fr/fr/statistiques/7767057) |
-| Emplois trouvés par relations | 24,7 % | 22,1 % | contrôle | [INSEE, Comment recherche-t-on un emploi ? (enquête Emploi 2016)](https://insee.fr/fr/statistiques/2901587) |
-| Gini du patrimoine des ménages | 0,637 | 0,58 | contrôle | [INSEE Focus, 10 % des ménages détiennent près de la moitié du patrimoine (2018)](https://www.insee.fr/fr/statistiques/4265758) |
-| Part du patrimoine des 10 % des ménages les plus dotés | 46 % | 40,4 % (46 % au départ) | contrôle | [INSEE Focus, 10 % des ménages détiennent près de la moitié du patrimoine (2018)](https://www.insee.fr/fr/statistiques/4265758) |
-| Ménages propriétaires de leur logement | 57,7 % | 57,8 % | calé | [SDES, Chiffres clés du logement : 57,7 % des ménages propriétaires de leur résidence principale (2021)](https://www.statistiques.developpement-durable.gouv.fr/edition-numerique/chiffres-cles-du-logement/7-proprietaires-occupants.php) |
-| Propriétaires qui remboursent un crédit | 34,7 % | 38,5 % | contrôle | [INSEE, Propriétaires – Locataires (2019) : 37,7 % propriétaires sans emprunt, 20,0 % accédants, 22,9 % locataires du privé, 17,0 % du parc social](https://www.insee.fr/fr/statistiques/4277733) |
-| Adultes dans une autre classe que leur origine | 65 % (6 groupes) | 45,0 % | contrôle | [INSEE Première n°2006 (2024), mobilité sociale, enquêtes Emploi 2019-2020](https://www.insee.fr/fr/statistiques/8229690) |
+| Âge moyen au mariage (f / h) | 37,5 / 39,8 ans | 44,7 / 44,5 ans | contrôle | [INSEE, Âge moyen des mariés selon le sexe (2025)](https://www.insee.fr/fr/statistiques/2381500) |
+| Couples formés dans l'entourage | 52 % | 56,2 % | contrôle | [Bozon et Rault, Population 2012, lieux de rencontre du premier conjoint (INED)](https://www.ined.fr/fichier/s_rubrique/177/publi_pdf1_population_fr_2012.3_lieux.de_rencontre_couple.fr.pdf) |
+| Couples de même classe (3 classes) | 38,5 % (5 groupes) | 56,3 % | contrôle | [INSEE, France portrait social 2023, homogamie sociale](https://www.insee.fr/fr/statistiques/7666901) |
+| Accès au supérieur, origine populaire | 39 % | 42,7 % | contrôle | [DEPP, L'état de l'École, Le niveau d'études selon le milieu social (2007)](https://cache.media.education.gouv.fr/file/etat19/78/9/11.Le_niveau_d_etudes_selon_le_milieu_social_129789.pdf) |
+| Accès au supérieur, origine moyenne | 61 % (déduit) | 64,8 % | contrôle | [INSEE, France portrait social 2018, diplômés du supérieur selon la profession du père (FQP 2014-2015)](https://insee.fr/fr/statistiques/fichier/3646143/FPORSOC18n5_F5.5.pdf) |
+| Accès au supérieur, origine aisée | 80 % (déduit) | 88,3 % | contrôle | [Céreq Bref n°452 (2024), Génération 2017, diplôme selon l'origine sociale](https://www.cereq.fr/sites/default/files/2024-11/C%C3%A9req%20Bref%20452.pdf) |
+| Bac+5, origine populaire / aisée | 11 % / 55 % | 12,6 % / 62,0 % | contrôle | [Céreq Bref n°452 (2024), Génération 2017, diplôme selon l'origine sociale](https://www.cereq.fr/sites/default/files/2024-11/C%C3%A9req%20Bref%20452.pdf) |
+| Chômage sans diplôme | 13,3 % | 12,2 % | contrôle | [INSEE, Inégalités face au chômage, enquête Emploi 2023](https://www.insee.fr/fr/statistiques/7767057) |
+| Chômage niveau bac | 8,5 % | 7,6 % | contrôle | [INSEE, Inégalités face au chômage, enquête Emploi 2023](https://www.insee.fr/fr/statistiques/7767057) |
+| Chômage supérieur court / long | 5,0 % / 3,7 % | 5,5 % / 4,6 % | contrôle | [INSEE, Inégalités face au chômage, enquête Emploi 2023](https://www.insee.fr/fr/statistiques/7767057) |
+| Emplois trouvés par relations | 24,7 % | 16,0 % | contrôle | [INSEE, Comment recherche-t-on un emploi ? (enquête Emploi 2016)](https://insee.fr/fr/statistiques/2901587) |
+| Gini du patrimoine des ménages | 0,637 | 0,59 | contrôle | [INSEE Focus, 10 % des ménages détiennent près de la moitié du patrimoine (2018)](https://www.insee.fr/fr/statistiques/4265758) |
+| Part du patrimoine des 10 % des ménages les plus dotés | 46 % | 40,6 % (46 % au départ) | contrôle | [INSEE Focus, 10 % des ménages détiennent près de la moitié du patrimoine (2018)](https://www.insee.fr/fr/statistiques/4265758) |
+| Ménages propriétaires de leur logement | 57,7 % | 58,5 % | calé | [SDES, Chiffres clés du logement : 57,7 % des ménages propriétaires de leur résidence principale (2021)](https://www.statistiques.developpement-durable.gouv.fr/edition-numerique/chiffres-cles-du-logement/7-proprietaires-occupants.php) |
+| Propriétaires qui remboursent un crédit | 34,7 % | 34,2 % | contrôle | [INSEE, Propriétaires – Locataires (2019) : 37,7 % propriétaires sans emprunt, 20,0 % accédants, 22,9 % locataires du privé, 17,0 % du parc social](https://www.insee.fr/fr/statistiques/4277733) |
+| Emplois locaux par emploi exportateur (multiplicateur local) | 1,6 (long terme, avec migrations) | -0,07 (sur 3 ans, sans migrations) | contrôle | [Moretti (2010), Local Multipliers, American Economic Review (chaque emploi industriel crée 1,6 emploi dans les services locaux de la même ville)](https://eml.berkeley.edu/~moretti/multipliers.pdf) |
+| Adultes dans une autre classe que leur origine | 65 % (6 groupes) | 46,7 % | contrôle | [INSEE Première n°2006 (2024), mobilité sociale, enquêtes Emploi 2019-2020](https://www.insee.fr/fr/statistiques/8229690) |
 
 ## Effets tirés d'études et appliqués directement
 
+- **Décisions** : pour chaque grand choix, l'habitant note ses options en additionnant des raisons, et choisit avec une part de hasard (modèle logit à utilité aléatoire, [McFadden 1974](https://bibbase.org/network/publication/mcfadden-conditionallogitanalysisofqualitativechoicebehavior-1974)). Les raisons sont gardées dans sa fiche.
+- Avoir un enfant : décision du couple, selon l'âge de la mère (rythme calé sur l'INSEE), le nombre d'enfants que chacun souhaite (INED 2024 : 0 pour 12 %, 1 pour 18 %, 2 pour 46 %, 3 ou plus pour 23 %), le chômage de l'un ou l'autre (rapports de chances 1,08 pour les femmes et 0,91 pour les hommes, [Alderotti et al. 2021](https://flore.unifi.it/bitstream/2158/1215460/5/Alderotti%20et%20al%202021.pdf)) et les naissances récentes chez les ami·es ([Balbo et Barban 2014](https://www.asanet.org/wp-content/uploads/savvy/journals/ASR/Jun14ASRFeature.pdf)).
+- Se mettre en couple : chacun choisit parmi les célibataires croisés (âge, milieu, valeurs, caractère) ou préfère rester seul·e ; l'autre doit accepter à son tour.
+- Se séparer : chacun des deux peut décider de partir ; une perte d'emploi récente multiplie le risque par 1,22 (celle de l'épouse) ou 1,09 (celle du mari) pendant 13 ans ([Eliason 2012](https://www.iser.essex.ac.uk/wp-content/uploads/files/working-papers/iser/2004-21.pdf)).
+- Emploi : un chômeur compare jusqu'à trois offres (salaire, présence d'un proche). Les entreprises qui vendent hors de la ville suivent la conjoncture nationale ; commerces et services suivent les dépenses des habitants (multiplicateur local, [Moretti 2010](https://eml.berkeley.edu/~moretti/multipliers.pdf)). Le multiplicateur obtenu reste proche de zéro : à améliorer.
+- Logement : un ménage qui peut emprunter compare le loyer au coût de l'achat, et tient compte de sa famille et du chômage autour de lui.
+- Élections tous les 5 ans : chaque adulte vote pour ou contre plus de bourses d'études selon ses valeurs, ses enfants, sa classe et son diplôme ; le résultat change l'accès aux études.
 - Isolement social : risque de décès × 1.5 pour les personnes ayant moins de 2 proches ([Holt-Lunstad 2010](https://pmc.ncbi.nlm.nih.gov/articles/PMC2910600)).
 - Personnalité : corrélations publiées converties en effet par écart-type (d de Cohen) ([Roberts et al. 2007](https://classdat.appstate.edu/COB/MGT/VillanPD/OB%20Fall%202021/Unit%201%20-%20Inference/Personality%20Articles/The%20Power%20of%20Personality%202007.pdf)) : conscienciosité et extraversion protègent de la mortalité ; névrosisme et faible conscienciosité augmentent le risque de divorce.
 - Chômage par diplôme : risques mensuels d'entrée et de sortie du chômage dérivés des taux INSEE 2023 et d'une durée moyenne de chômage.
@@ -103,9 +111,25 @@ Généré par `node calibrate.js` le 2026-12-23. Mesures finales sur 24 villes d
 - [PAP, Les frais de notaire dans l'ancien : 7 à 8 % du prix de vente](https://www.pap.fr/acheteur/frais-notaire/les-frais-de-notaire/a1307)
 - [INSEE Première n°1815 (2020), Plus d'épargne chez les plus aisés : taux d'épargne 2,7 % pour les 20 % les plus modestes, 28,4 % pour les 20 % les plus aisés, 15,9 % en moyenne (2017)](https://www.insee.fr/fr/statistiques/fichier/version-html/4764600/ip1815.pdf)
 - [INSEE, Unité de consommation (échelle de l'OCDE modifiée : 1 ; 0,5 par personne de 14 ans ou plus ; 0,3 par enfant)](https://www.insee.fr/fr/metadonnees/definition/c1802)
+- [INED, enquête ERFI 2 (2024), nombre d'enfants souhaités à 18-49 ans : 0 pour 12 %, 1 pour 18 %, 2 pour 46 %, 3 ou plus pour 23 %](https://www.ined.fr/sites/default/files/inline-files/-ined-2602-fiche-01.pdf)
+- [Alderotti, Vignoli, Baccini, Matysiak (2021), Employment Instability and Fertility in Europe: A Meta-Analysis, Demography (chômage : rapport de chances 1,08 pour les femmes, 0,91 pour les hommes)](https://flore.unifi.it/bitstream/2158/1215460/5/Alderotti%20et%20al%202021.pdf)
+- [Balbo et Barban (2014), Does Fertility Behavior Spread among Friends?, American Sociological Review (effet probit 0,137, maximal 1 à 3 ans après la naissance chez l'ami·e)](https://www.asanet.org/wp-content/uploads/savvy/journals/ASR/Jun14ASRFeature.pdf)
+- [Eliason (2012), Lost jobs, broken marriages, Journal of Population Economics (fermetures d'usines : risque de divorce × 1,22 après la perte d'emploi de l'épouse, × 1,09 après celle du mari, jusqu'à 13 ans)](https://www.iser.essex.ac.uk/wp-content/uploads/files/working-papers/iser/2004-21.pdf)
+- [Moretti (2010), Local Multipliers, American Economic Review (chaque emploi industriel crée 1,6 emploi dans les services locaux de la même ville)](https://eml.berkeley.edu/~moretti/multipliers.pdf)
+- [McFadden (1974), Conditional logit analysis of qualitative choice behavior (modèle de choix à utilité aléatoire)](https://bibbase.org/network/publication/mcfadden-conditionallogitanalysisofqualitativechoicebehavior-1974)
 - [INSEE Première n°1294, Comptes de la Nation 2009 (reculs du PIB : 1975 -1,0 %, 1993 -0,9 %, 2009 -2,6 %)](https://www.insee.fr/fr/statistiques/1281253)
 
 ## Paramètres encore non sourcés
 
-- `histoire.reformeEducativeParAn` : aucune étude trouvée qui chiffre la fréquence et l'effet des réformes sur l'accès au supérieur
-- `histoire.mouvementValeursParAn` : chocs ponctuels ; la tendance de fond, elle, est sourcée (valeurs.tendanceAnnuelle)
+- `fecondite.liensValeursSouhait` : corrélation entre valeurs traditionnelles et nombre d'enfants souhaité ; le sens est établi, pas la valeur
+- `fecondite.auDelaDuSouhait` : quand le couple a déjà les enfants souhaités, les naissances (non prévues) tombent à 15 % du rythme habituel
+- `histoire.recessionProfondeur` : baisse de la demande adressée aux entreprises qui vendent hors de la ville pendant une récession nationale
+- `economie.ajustementEmploi` : part des sureffectifs licenciée chaque mois quand la demande d'un secteur baisse
+- `decisions.offresEmploi` : nombre maximal d'offres comparées par un chômeur qui en reçoit
+- `decisions.poidsSalaire` : note par unité de log-salaire dans le choix d'une offre
+- `decisions.poidsReseau` : bonus d'une offre là où travaille un proche
+- `decisions.achatPoidsFinancier` : note par part du revenu économisée en achetant plutôt qu'en louant
+- `decisions.achatFamille` : bonus d'achat pour un couple avec enfants
+- `decisions.dureeDetentionAns` : durée de détention sur laquelle l'acheteur étale les frais de notaire
+- `decisions.vote` : poids des raisons de voter pour plus de bourses d'études
+- `decisions.effetBourses` : hausse de la note des études supérieures quand une majorité vote les bourses
