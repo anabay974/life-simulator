@@ -15,6 +15,7 @@ Aucune installation : ouvrir `index.html` dans un navigateur (ou servir le dossi
 - **Histoire** : récessions, prospérité, épidémies, réformes éducatives, libéralisation ou retour aux traditions, tirés au sort chaque année.
 - **Chance** : promotions, héritages, loto, accidents, cambriolages, mauvais placements.
 - **Ville** : trois quartiers (populaire, moyen, aisé) et des lieux de travail ; les habitants se déplacent selon l'heure simulée.
+- **Vue 3D** : bouton « Visiter en 3D ». Ville stylisée avec cycle jour/nuit, caméra libre (clavier et souris, ou joystick et gestes tactiles), fiche en touchant un habitant ou un bâtiment, et bouton « Suivre ». La 3D lit la simulation sans la modifier. Les habitants y marchent à allure normale : une journée montrée dure 15 minutes réelles, donc quand la timeline va plus vite, seule une partie des journées est montrée. Horaires et chemins sont une mise en scène.
 - **Timelines immuables** : une timeline est définie par une ville de départ, une population, une vitesse (ex. 1 h réelle = 10 jours), un destin tiré au hasard et une heure de départ. Pas de pause, pas de modification. Le passé reste fixe : à la réouverture, la même histoire est rejouée jusqu'au jour courant.
 - **Comparaison** : « Même ville, autre destin » relance la même population de départ avec un autre tirage, pour mesurer la part du hasard. Courbes superposées (population, chômage, Gini, bien-être, valeurs, mobilité sociale…).
 
@@ -24,6 +25,7 @@ Aucune installation : ouvrir `index.html` dans un navigateur (ou servir le dossi
 - `calibrate.js` : script de calibration (`node calibrate.js`). Il fait tourner des villes de test, compare aux statistiques réelles, ajuste les paramètres et régénère `CALIBRATION.md`.
 - `CALIBRATION.md` : tableau réel vs simulé pour chaque indicateur, avec ses sources.
 - `engine.js` : moteur de simulation, utilisable aussi sous Node.
+- `ville3d.js` : vue 3D (ville, trajets, caméra). Utilise [three.js](https://threejs.org) r159, téléchargé à l'ouverture de la vue ; il faut donc une connexion pour la 3D.
 - `index.html` : interface (carte, fiche individu, chronique, histoire, statistiques, gestion des timelines, sources).
 
 ## Calibration

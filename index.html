@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Simulateur de société</title>
-<meta name="claude:search" content="Prototype de simulation de société humaine : des habitants d'une petite ville vivent, travaillent, se rencontrent, se mettent en couple, ont des enfants et meurent de façon autonome, avec une part de hasard, de réseau social et de valeurs culturelles. On lance des timelines immuables à une vitesse fixe (par exemple 1 heure réelle = 10 jours), on suit un individu et on compare les timelines entre elles. Vue en carte de ville façon plan topographique, avec courbes statistiques.">
+<meta name="claude:search" content="Prototype de simulation de société humaine : des habitants d'une petite ville vivent, travaillent, se rencontrent, se mettent en couple, ont des enfants et meurent de façon autonome, avec une part de hasard, de réseau social et de valeurs culturelles. On lance des timelines immuables à une vitesse fixe (par exemple 1 heure réelle = 10 jours), on suit un individu et on compare les timelines entre elles. Vue en carte de ville façon plan topographique, avec courbes statistiques, et ville en 3D que l'on survole librement, où l'on touche un habitant pour ouvrir sa fiche et le suivre dans la rue.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
@@ -64,6 +64,45 @@ td .row{display:flex;gap:6px;flex-wrap:wrap}
 .search{position:relative;margin-bottom:10px}
 .hits button{display:block;width:100%;text-align:left;border:0;border-bottom:1px solid var(--line);border-radius:0;min-height:40px;background:none;font-weight:400}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal}.stack td:empty{display:none}}
+.map .go3{position:absolute;right:12px;top:10px}
+@media(max-width:600px){.clock{max-width:calc(100% - 180px)}}
+/* Vue 3D, en plein écran par-dessus la page */
+#v3{position:fixed;inset:0;z-index:50;background:#9cc4d6;overflow:hidden;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+#v3[hidden],#v3 [hidden]{display:none!important}
+#v3 canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;cursor:grab;outline-offset:-4px}
+#v3 canvas:active{cursor:grabbing}
+.v3-etq{position:absolute;inset:0;pointer-events:none;overflow:hidden}
+.v3-lieu,.v3-nom{position:absolute;left:0;top:0;white-space:nowrap;font-weight:800;font-size:14px;line-height:1.2;color:#fff;text-shadow:0 1px 3px #13242e,0 0 2px #13242e}
+.v3-nom{background:#d6127e;border-radius:6px;padding:4px 8px;text-shadow:none}
+.v3-haut{position:absolute;left:10px;right:10px;top:10px;display:flex;gap:8px;align-items:flex-start;pointer-events:none}
+.v3-haut>*{pointer-events:auto}
+.v3-heure{background:var(--panel);border-radius:8px;padding:6px 12px;font-size:14px;line-height:1.3;margin-right:auto;pointer-events:none}
+.v3-heure b{font-size:20px;display:block}
+#v3 button{border-color:transparent}
+#v3 button.go{background:#d6127e}
+#v3 button.link{border:0}
+.v3-outils{position:absolute;right:10px;top:66px;display:grid;gap:8px;justify-items:end}
+.v3-chercher{position:absolute;right:10px;top:66px;width:min(320px,calc(100% - 20px));background:var(--panel);border-radius:8px;padding:10px;z-index:2}
+.v3-chercher .hits{max-height:40vh;overflow:auto}
+.v3-chercher .row{display:flex;gap:8px}
+.v3-manette{position:absolute;left:18px;bottom:calc(var(--bas,0px) + 22px);width:116px;height:116px;border-radius:50%;background:rgba(19,36,46,.34);border:2px solid rgba(255,255,255,.6);touch-action:none}
+.v3-manette i{position:absolute;left:50%;top:50%;width:50px;height:50px;margin:-25px;border-radius:50%;background:rgba(255,255,255,.88)}
+.v3-alt{position:absolute;right:18px;bottom:calc(var(--bas,0px) + 22px);display:grid;gap:10px}
+#v3 .v3-alt button{width:56px;height:56px;border-radius:50%;padding:0;font-size:22px;background:rgba(19,36,46,.5);color:#fff;border:2px solid rgba(255,255,255,.6);touch-action:none}
+.v3-aide{position:absolute;left:50%;bottom:calc(var(--bas,0px) + 20px);transform:translateX(-50%);width:max-content;max-width:min(520px,calc(100% - 20px));background:var(--panel);border-radius:8px;padding:12px 14px;font-size:15px;z-index:1}
+.v3-aide p{margin:0 0 8px}
+.v3-fiche{position:absolute;left:0;right:0;bottom:0;background:var(--panel);border-radius:14px 14px 0 0;padding:12px 16px calc(12px + env(safe-area-inset-bottom));max-height:68%;display:flex;flex-direction:column;gap:10px;z-index:1}
+.v3-fiche .tete{display:flex;gap:10px;align-items:flex-start}.v3-fiche .tete>div{flex:1}
+.v3-fiche .act{font-size:15px;margin:2px 0 0}
+.v3-fiche .row{display:flex;gap:8px;flex-wrap:wrap}.v3-fiche .row button{flex:1 1 130px;padding:0 10px;white-space:nowrap}#v3 .v3-fiche .row button:not(.go){border-color:var(--line)}
+#v3corps>h3:first-child{display:none}
+.v3-corps{overflow:auto;overscroll-behavior:contain;user-select:text;-webkit-user-select:text}
+#v3 .v3-x{min-width:44px;padding:0;font-size:20px;background:none}
+@media(min-width:900px){.v3-fiche{left:auto;right:10px;bottom:10px;width:360px;border-radius:12px;max-height:calc(100% - 210px)}}
+@media(max-height:480px){.v3-manette{width:96px;height:96px}#v3 .v3-alt button{width:46px;height:46px}}
+@media(max-height:480px) and (max-width:899px){.v3-fiche{left:auto;right:0;width:330px;border-radius:14px 0 0 0;max-height:calc(100% - 64px)}}
+.v3-msg{position:absolute;inset:0;display:grid;place-content:center;justify-items:center;gap:14px;text-align:center;padding:20px;background:#13242e;color:#fff;font-size:18px;z-index:3}
+.v3-msg button{color:var(--ink)}
 </style>
 <script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
 </head>
@@ -80,6 +119,7 @@ td .row{display:flex;gap:6px;flex-wrap:wrap}
   <div class="map">
     <canvas id="cv" tabindex="0" aria-label="Plan de la ville avec ses habitants. Cliquez sur un point pour ouvrir sa fiche."></canvas>
     <div class="clock" id="clock">Chargement…</div>
+    <button class="go go3" id="ouvrir3d">Visiter en 3D</button>
   </div>
   <aside>
     <div class="search">
@@ -147,6 +187,7 @@ td .row{display:flex;gap:6px;flex-wrap:wrap}
     <div class="model">
       <p><b>Hasard.</b> Chaque timeline tire au démarrage un destin secret. Le numéro de ville fixe seulement les habitants de départ ; ensuite les rencontres, les accidents, les récessions et la part de hasard de chaque décision en dépendent. Deux timelines de la même ville divergent. Le passé d'une timeline reste fixe : à la réouverture, la même histoire est rejouée jusqu'au jour courant.</p>
       <p><b>Timeline immuable.</b> Elle est définie par sa ville, sa population, sa vitesse, son destin et son heure de départ. Le jour simulé se déduit de l'heure réelle : pas de pause, pas de modification.</p>
+      <p><b>Vue 3D.</b> C'est une autre façon de regarder la même ville : elle lit la simulation sans rien y changer. Chacun va de chez soi à son lieu de journée en suivant les trottoirs, à allure normale. Quand la timeline va vite, seule une partie des journées est donc montrée. Les horaires, le chemin exact et les petits pas dans la cour ou au jardin sont une mise en scène.</p>
       <p><b>Décisions.</b> Les habitants font eux-mêmes leurs grands choix : avoir un enfant, choisir un·e partenaire ou rester seul·e, partir, choisir un emploi parmi plusieurs offres, acheter ou rester locataire, faire des études, rester au foyer, voter. Chacun note ses options en additionnant des raisons (sa situation, ses proches, l'état de la ville) et choisit avec une part de hasard (modèle logit, McFadden 1974). La fiche de chaque habitant montre ses grandes décisions et leurs raisons.</p>
       <p><b>Une société qui se fait elle-même.</b> Seuls viennent de l'extérieur les récessions nationales (4 en 75 ans) et les épidémies (3 en 75 ans). Une récession frappe d'abord les entreprises qui vendent hors de la ville ; commerces et services dépendent, eux, des dépenses des habitants. Pour l'instant cette contagion reste presque nulle dans le modèle, alors qu'on attend 1,6 emploi local perdu par emploi industriel perdu (Moretti 2010) : les chômeurs retrouvent souvent un poste dans le commerce local et gardent une partie de leurs revenus. Tous les 5 ans, les habitants votent pour ou contre plus de bourses d'études, ce qui change l'accès aux études des générations suivantes.</p>
       <p><b>Calibrage.</b> Les probabilités ne sont plus fixées à la main : elles partent de statistiques publiques et d'études (INSEE, DEPP, Céreq, INED, méta-analyses en psychologie). Un script fait tourner des villes de test et ajuste les paramètres internes jusqu'à retrouver l'espérance de vie, la fécondité par âge, la vie en couple et les divorces observés en France.</p>
@@ -171,8 +212,36 @@ td .row{display:flex;gap:6px;flex-wrap:wrap}
   </div>
 </section>
 
+<div id="v3" role="dialog" aria-modal="true" aria-label="Ville en 3D" hidden>
+  <canvas id="cv3" tabindex="0" aria-label="Ville en 3D. Flèches ou ZQSD pour avancer, E pour monter, A pour descendre, glisser pour regarder, cliquer sur un habitant pour ouvrir sa fiche."></canvas>
+  <div class="v3-etq" id="v3etq"></div>
+  <div class="v3-haut">
+    <div class="v3-heure"><b id="v3h"></b><span id="v3d"></span></div>
+    <button id="v3chercher" aria-expanded="false">Chercher</button>
+    <button id="v3fermer">Plan</button>
+  </div>
+  <div class="v3-outils">
+    <button id="v3passant">Suivre un passant</button>
+    <button id="v3avance">Avancer l'heure</button>
+  </div>
+  <div class="v3-chercher" id="v3rech" hidden>
+    <div class="row"><input id="v3q" type="search" autocomplete="off" placeholder="Prénom ou nom" aria-label="Chercher un habitant"><button class="v3-x" id="v3qx" aria-label="Fermer la recherche">×</button></div>
+    <div class="hits" id="v3hits"></div>
+  </div>
+  <div class="v3-manette" id="v3man" aria-hidden="true"><i></i></div>
+  <div class="v3-alt" id="v3alt"><button data-alt="1" aria-label="Monter">▲</button><button data-alt="-1" aria-label="Descendre">▼</button></div>
+  <div class="v3-aide" id="v3aide" hidden><p id="v3aideT"></p><p class="note" id="v3aideV"></p><button id="v3ok">C'est compris</button></div>
+  <div class="v3-fiche" id="v3fiche" hidden>
+    <div class="tete"><div><h3 id="v3nom"></h3><p class="act" id="v3act"></p></div><button class="v3-x" id="v3fx" aria-label="Fermer la fiche">×</button></div>
+    <div class="row" id="v3btn"><button class="go" id="v3suivre">Suivre</button><button id="v3plus" aria-expanded="false">Voir la fiche</button></div>
+    <div class="v3-corps" id="v3corps" hidden></div>
+  </div>
+  <div class="v3-msg" id="v3msg" hidden><span id="v3msgT"></span><button id="v3msgB">Revenir au plan</button></div>
+</div>
+
 <script src="calibration.js"></script>
 <script src="engine.js"></script>
+<script src="ville3d.js"></script>
 <script>
 {
 const E = window.Societe;
@@ -262,12 +331,12 @@ function tick() {
   }
   const s = sims.get(cur);
   if (s) {
-    draw(s, now);
-    const n = s.S.stats.length;
+    if (vue3) image3(s, now); else draw(s, now);
+    const n = vue3 ? lastStats : s.S.stats.length;
     if (n !== lastStats) { lastStats = n; renderStats(s); }
-    if (now - lastSide > 1000) { lastSide = now; renderSide(); }
+    if (now - lastSide > 1000) { lastSide = now; if (vue3) fiche3(); else renderSide(); }
   }
-  if (now - lastList > 1000) { lastList = now; renderList(now); renderCmp(); }
+  if (!vue3 && now - lastList > 1000) { lastList = now; renderList(now); renderCmp(); }
   requestAnimationFrame(tick);
 }
 
@@ -366,10 +435,141 @@ cv.addEventListener('click', e => {
 
 function select(id) { sel = id; view = 'fiche'; renderSide(true); save(); }
 
+// ---------- Vue 3D ----------
+// La scène est dans ville3d.js ; ici : ouverture, fiche, recherche et commandes.
+const TROIS = ['https://cdn.jsdelivr.net/npm/three@0.159.0/build/three.min.js', 'https://unpkg.com/three@0.159.0/build/three.min.js'];
+let vue3 = null, moteur3 = null, ouvert3 = false, info3 = null, plus3 = false, heure3 = '';
+const tactile = matchMedia('(pointer: coarse)').matches;
+const script = src => new Promise((ok, ko) => { const x = document.createElement('script'); x.src = src; x.onload = ok; x.onerror = ko; document.head.append(x); });
+function msg3(t) { $('v3msg').hidden = !t; $('v3msgT').textContent = t || ''; }
+async function ouvrir3() {
+  if (ouvert3) return; ouvert3 = true;
+  $('v3').hidden = false; document.documentElement.style.overflow = 'hidden'; $('v3fermer').focus();
+  $('v3man').hidden = $('v3alt').hidden = !tactile;
+  if (!moteur3) {
+    msg3('Construction de la ville…');
+    try {
+      for (const u of TROIS) if (!window.THREE) await script(u).catch(() => {});
+      if (!window.THREE) throw new Error('three');
+    } catch { msg3('La 3D n\'a pas pu être chargée. Vérifiez la connexion, puis réessayez.'); return; }
+    await new Promise(r => setTimeout(r, 40));
+    try {
+      moteur3 = window.Ville3D.monter($('cv3'), {
+        E, etiquettes: $('v3etq'), couleur: c => CLS_L[c],
+        surHabitant: id => choisir3(id), surBatiment: b => { info3 = b; sel = null; moteur3.choisir(null); plus3 = true; fiche3(); },
+        surVide: () => { if (moteur3.suivi() == null) fermerFiche3(); }, surSuivi: () => fiche3()
+      });
+    } catch (e) { console.error(e); msg3('Cet appareil ne peut pas afficher la 3D (WebGL indisponible).'); return; }
+  }
+  if (!ouvert3) return;
+  msg3(''); const s = sims.get(cur); vue3 = moteur3; vue3.ville(s.S, s.def); vue3.reprendre();
+  if (sel != null) choisir3(sel); else fiche3();
+  $('v3avance').hidden = vue3.synchro();
+  let vu = false; try { vu = localStorage.getItem('societe-3d-aide') === '1'; } catch {}
+  if (!vu) {
+    $('v3aideT').textContent = tactile ? 'Le rond de gauche fait avancer, glisser le doigt tourne le regard, pincer rapproche. Touchez un habitant ou un bâtiment pour en savoir plus.' : 'Flèches ou ZQSD pour avancer, E pour monter, A pour descendre, Maj pour aller vite. Glissez pour regarder, molette pour approcher. Cliquez sur un habitant ou un bâtiment pour en savoir plus.';
+    const n = vue3.journees();
+    $('v3aideV').textContent = 'Les habitants marchent à allure normale.' + (n > 1 ? ' La 3D montre donc environ une journée sur ' + n.toLocaleString('fr-FR') + ' ; l\'histoire de la ville garde sa vitesse.' : '');
+    $('v3aide').hidden = false;
+  }
+  $('cv3').focus({ preventScroll: true });
+}
+function fermer3() {
+  if (!ouvert3) return; ouvert3 = false; vue3 = null; $('v3').hidden = true; document.documentElement.style.overflow = '';
+  lastStats = -1; lastList = 0; renderSide(); $('ouvrir3d').focus({ preventScroll: true });
+}
+function route3() { if (location.hash === '#ville-3d') ouvrir3(); else fermer3(); }
+addEventListener('hashchange', route3);
+$('ouvrir3d').addEventListener('click', () => { location.hash = 'ville-3d'; ouvrir3(); });
+const quitter3 = () => { location.hash = 'plan'; fermer3(); };
+$('v3fermer').addEventListener('click', quitter3); $('v3msgB').addEventListener('click', quitter3);
+function image3(s, now) {
+  const behind = s.S.day < targetDay(s.def, now);
+  vue3.ville(s.S, s.def); vue3.image(performance.now(), behind);
+  const h = vue3.heure(), t = String(Math.floor(h) % 24).padStart(2, '0') + 'h' + String(Math.floor(h % 1 * 6) * 10).padStart(2, '0') + '|' + s.S.day + behind;
+  if (t !== heure3) { heure3 = t; $('v3h').textContent = t.slice(0, 5); $('v3d').textContent = gameDate(s.S.day) + (behind ? ' · recalcul en cours' : ''); }
+}
+function choisir3(id) { info3 = null; plus3 = false; sel = id; view = 'fiche'; vue3.choisir(id); fiche3(); }
+function fermerFiche3() { info3 = null; sel = null; if (vue3) { vue3.suivre(null); vue3.choisir(null); } fiche3(); }
+function fiche3() {
+  if (!vue3) return;
+  const S = sims.get(cur).S, p = sel != null ? S.byId.get(sel) : null, f = $('v3fiche');
+  f.hidden = !p && !info3;
+  if (p) {
+    $('v3nom').innerHTML = '<span class="dot" style="background:' + clsColor(p.cls) + '"></span>' + esc(E.nameOf(p)) + (p.alive ? '' : ' †');
+    $('v3act').textContent = Math.floor(E.ageOf(S, p)) + ' ans · ' + (p.alive ? vue3.activite(p.id) : 'décès : ' + p.cause);
+    const suit = vue3.suivi() === p.id; $('v3suivre').textContent = suit ? 'Ne plus suivre' : 'Suivre'; $('v3suivre').hidden = !p.alive;
+    $('v3plus').textContent = plus3 ? 'Réduire' : 'Voir la fiche'; $('v3plus').setAttribute('aria-expanded', plus3);
+    corps3(plus3 ? ficheHtml(S, p) : '');
+  } else if (info3) {
+    const gens = ids => { const l = ids.map(id => S.byId.get(id)).filter(q => q && q.alive); return l.length ? '<div class="hits">' + l.slice(0, 40).map(q => '<button data-p="' + q.id + '">' + esc(E.nameOf(q)) + ' · ' + Math.floor(E.ageOf(S, q)) + ' ans</button>').join('') + '</div>' + (l.length > 40 ? '<p class="note">et ' + (l.length - 40) + ' autres</p>' : '') : '<p class="note">Personne.</p>'; };
+    const maison = info3.type === 'maison';
+    $('v3nom').textContent = maison ? 'Logement, ' + info3.nom : info3.nom;
+    $('v3act').textContent = maison ? (info3.habitent.length ? info3.habitent.length + ' habitant' + (info3.habitent.length > 1 ? 's' : '') : 'Logement inoccupé') : (info3.ici.length ? info3.ici.length + ' personne' + (info3.ici.length > 1 ? 's' : '') + ' sur place' : 'Personne sur place en ce moment');
+    corps3(maison ? (info3.habitent.length ? gens(info3.habitent) : '') : info3.ici.length ? gens(info3.ici) : '');
+  }
+  $('v3btn').hidden = !p;
+  const suit = vue3.suivi() != null; $('v3man').hidden = $('v3alt').hidden = !tactile || suit;
+  if (!f.hidden) $('v3aide').hidden = true;
+  const bas = !f.hidden && innerWidth < 900 && innerHeight > 480 ? f.offsetHeight : 0;
+  $('v3passant').parentElement.hidden = plus3 && bas > 0;
+  $('v3').style.setProperty('--bas', bas + 'px'); vue3.degager(bas);
+}
+function corps3(h) { const c = $('v3corps'); c.hidden = !h; if (c.dataset.h !== h) { c.innerHTML = h; c.dataset.h = h; } }
+$('v3corps').addEventListener('click', e => { const b = e.target.closest('[data-p]'); if (b) { const suit = vue3.suivi() != null, id = +b.dataset.p; choisir3(id); if (suit) vue3.suivre(id); $('v3corps').scrollTop = 0; } });
+$('v3suivre').addEventListener('click', () => { if (vue3.suivi() === sel) vue3.suivre(null); else { plus3 = false; vue3.suivre(sel); } fiche3(); $('cv3').focus({ preventScroll: true }); });
+$('v3plus').addEventListener('click', () => { plus3 = !plus3; fiche3(); });
+$('v3fx').addEventListener('click', fermerFiche3);
+$('v3passant').addEventListener('click', () => { const id = vue3?.passant(); if (id != null) { choisir3(id); vue3.suivre(id); fiche3(); } });
+$('v3avance').addEventListener('click', () => { vue3?.avancerHeure(); fiche3(); });
+$('v3ok').addEventListener('click', () => { $('v3aide').hidden = true; try { localStorage.setItem('societe-3d-aide', '1'); } catch {} $('cv3').focus({ preventScroll: true }); });
+const rech3 = on => { $('v3rech').hidden = !on; $('v3chercher').setAttribute('aria-expanded', on); if (on) $('v3q').focus(); else { $('v3q').value = ''; $('v3hits').innerHTML = ''; } };
+$('v3chercher').addEventListener('click', () => rech3($('v3rech').hidden)); $('v3qx').addEventListener('click', () => rech3(false));
+$('v3q').addEventListener('input', () => { $('v3hits').innerHTML = resultats($('v3q').value); });
+$('v3hits').addEventListener('click', e => { const b = e.target.closest('[data-p]'); if (b) { rech3(false); choisir3(+b.dataset.p); vue3.suivre(+b.dataset.p); fiche3(); } });
+$('v3').addEventListener('keydown', e => {
+  if (e.key === 'Escape') { if (!$('v3rech').hidden) rech3(false); else if (sel != null || info3) fermerFiche3(); else quitter3(); return; }
+  if (e.key !== 'Tab') return; // garde le focus dans la vue
+  const l = [...$('v3').querySelectorAll('button,input,canvas')].filter(x => x.offsetParent), a = document.activeElement;
+  if (e.shiftKey && a === l[0]) { e.preventDefault(); l[l.length - 1].focus(); } else if (!e.shiftKey && a === l[l.length - 1]) { e.preventDefault(); l[0].focus(); }
+});
+{ // joystick et altitude, au doigt
+  const m = $('v3man'), b = m.firstElementChild; let id = null;
+  const bouge = e => { const r = m.getBoundingClientRect(), R = r.width / 2; let x = (e.clientX - r.left - R) / R, y = (e.clientY - r.top - R) / R; const n = Math.hypot(x, y); if (n > 1) { x /= n; y /= n; } b.style.transform = 'translate(' + x * R * 0.7 + 'px,' + y * R * 0.7 + 'px)'; if (moteur3) { moteur3.commandes.x = x; moteur3.commandes.y = -y; moteur3.commandes.vite = n > 1.5; } };
+  const fin = e => { if (e.pointerId !== id) return; id = null; b.style.transform = ''; if (moteur3) { moteur3.commandes.x = moteur3.commandes.y = 0; moteur3.commandes.vite = false; } };
+  m.addEventListener('pointerdown', e => { id = e.pointerId; m.setPointerCapture(id); bouge(e); }); m.addEventListener('pointermove', e => { if (e.pointerId === id) bouge(e); });
+  m.addEventListener('pointerup', fin); m.addEventListener('pointercancel', fin); m.addEventListener('lostpointercapture', fin);
+  for (const x of $('v3alt').children) { const stop = () => { if (moteur3) moteur3.commandes.haut = 0; }; x.addEventListener('pointerdown', e => { x.setPointerCapture(e.pointerId); if (moteur3) moteur3.commandes.haut = +x.dataset.alt; }); for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) x.addEventListener(t, stop); }
+  $('v3').addEventListener('contextmenu', e => e.preventDefault());
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && vue3) vue3.reprendre(); });
+
 // ---------- Panneau latéral ----------
 function personLink(S, id) {
   const p = S.byId.get(id); if (!p) return '';
   return '<button class="link" data-p="' + p.id + '">' + esc(E.nameOf(p)) + '</button>' + (p.alive ? '' : ' †');
+}
+function ficheHtml(S, p) {
+  const age = Math.floor(E.ageOf(S, p));
+  const kids = p.children.map(id => personLink(S, id)).join(', ');
+  const ties = E.tieList(S, p).filter(q => q.id !== p.partner && !p.children.includes(q.id) && !p.parents.includes(q.id)).sort((a, b) => p.ties[b.id] - p.ties[a.id]);
+  return '<h3><span class="dot" style="background:' + clsColor(p.cls) + '"></span>' + esc(E.nameOf(p)) + (p.alive ? '' : ' †') + '</h3>' +
+    '<dl class="kv"><dt>Âge</dt><dd>' + age + ' ans · ' + (p.sex === 'F' ? 'femme' : 'homme') + (p.alive ? '' : ' · décès : ' + esc(p.cause)) + '</dd>' +
+    '<dt>Classe</dt><dd>' + E.CLASSES[p.cls] + (p.cls !== p.clsOrig ? ' (origine ' + E.CLASSES[p.clsOrig] + ')' : '') + '</dd>' +
+    '<dt>Diplôme</dt><dd>' + (p.statut === 'enfant' ? 'scolarisé·e' : E.EDU[p.edu]) + '</dd>' +
+    '<dt>Situation</dt><dd>' + esc(p.statut) + (p.statut === 'actif' ? (p.job ? ' · ' + esc(p.job) + ', ' + p.salaire.toLocaleString('fr-FR') + ' €/mois' : ' · au chômage') : '') + '</dd>' +
+    '<dt>Logement</dt><dd>' + (p.parts && p.parts.im > 0 ? 'Propriétaire' + (p.parts.dette > 0 ? ', rembourse ' + Math.round(p.parts.mens) + ' €/mois' : '') : p.loyer ? 'Locataire (loyer ≈ ' + p.loyer + ' €/mois)' : p.partner && S.byId.get(p.partner)?.parts?.im > 0 ? 'Chez son/sa conjoint·e' : '—') + '</dd>' +
+    '<dt>Patrimoine</dt><dd>' + Math.round(p.wealth).toLocaleString('fr-FR') + ' €' + (p.parts && p.wealth > 0 ? '<br><span class="note">' + [['épargne', p.parts.ep], ['logement', p.parts.im], ['placements', p.parts.pl], ['biens professionnels', p.parts.pro], ['reste à rembourser', -(p.parts.dette || 0)]].filter(x => Math.abs(x[1]) >= 500).map(x => x[0] + ' ' + Math.round(x[1]).toLocaleString('fr-FR') + ' €').join(' · ') + '</span>' : '') + '</dd>' +
+    '<dt>Couple</dt><dd>' + (p.partner ? (p.married ? 'marié·e à ' : 'en couple avec ') + personLink(S, p.partner) : 'seul·e') + '</dd>' +
+    (p.parents.length ? '<dt>Parents</dt><dd>' + p.parents.map(id => personLink(S, id)).join(', ') + '</dd>' : '') +
+    (kids ? '<dt>Enfants</dt><dd>' + kids + '</dd>' : '') +
+    '<dt>Santé</dt><dd><div class="bar"><i style="width:' + Math.round(p.health * 100) + '%"></i></div></dd>' +
+    '<dt>Bien-être</dt><dd><div class="bar"><i style="width:' + Math.round(p.happy * 100) + '%;background:var(--mag)"></i></div></dd>' +
+    Object.entries(E.TRAITS).map(([k, l]) => '<dt>' + l + '</dt><dd><div class="bar"><i style="width:' + Math.round(p[k] * 100) + '%;background:var(--ink);opacity:.55"></i></div></dd>').join('') +
+    '<dt>Valeurs</dt><dd>' + (p.trad > 0.6 ? 'traditionnelles' : p.trad < 0.4 ? 'libérales' : 'modérées') + ' (' + Math.round(p.trad * 100) + ' / 100)</dd>' +
+    (ties.length ? '<dt>Proches</dt><dd>' + ties.slice(0, 10).map(q => personLink(S, q.id)).join(', ') + (ties.length > 10 ? ' et ' + (ties.length - 10) + ' autres' : '') + '</dd>' : '<dt>Proches</dt><dd>personne</dd>') + '</dl>' +
+    (p.choix && p.choix.length ? '<h3 style="margin:14px 0 4px">Grandes décisions</h3><ul class="log">' + p.choix.slice().reverse().map(c => '<li><time>' + esc(gameDate(c.d)) + '</time>' + esc(c.q) + ' <span class="note">(' + c.p + ' % de chances de faire ce choix' + (c.why.length ? ' ; ' + c.why.map(w => (w[1] > 0 ? 'pour : ' : 'contre : ') + w[0]).map(esc).join(', ') : '') + ')</span></li>').join('') + '</ul>' : '') +
+    '<h3 style="margin:14px 0 4px">Biographie</h3><ul class="log">' + (p.log.length ? p.log.slice().reverse().map(e => '<li><time>' + esc(gameDate(e.d)) + '</time>' + esc(e.t) + '</li>').join('') : '<li>Rien de notable depuis le début de la timeline.</li>') + '</ul>';
 }
 function renderSide(force) {
   const s = sims.get(cur); if (!s) return;
@@ -384,28 +584,7 @@ function renderSide(force) {
   } else {
     const p = sel != null ? S.byId.get(sel) : null;
     if (!p) h = '<p class="note">Cliquez sur un habitant de la carte, ou cherchez-le par son nom, pour suivre sa vie.</p><p class="note">Couleur des points : <span class="dot" style="background:' + clsColor(0) + '"></span>populaire <span class="dot" style="background:' + clsColor(1) + '"></span>moyenne <span class="dot" style="background:' + clsColor(2) + '"></span>aisée. Petits points : enfants.</p>';
-    else {
-      const age = Math.floor(E.ageOf(S, p));
-      const kids = p.children.map(id => personLink(S, id)).join(', ');
-      const ties = E.tieList(S, p).filter(q => q.id !== p.partner && !p.children.includes(q.id) && !p.parents.includes(q.id)).sort((a, b) => p.ties[b.id] - p.ties[a.id]);
-      h = '<h3><span class="dot" style="background:' + clsColor(p.cls) + '"></span>' + esc(E.nameOf(p)) + (p.alive ? '' : ' †') + '</h3>' +
-        '<dl class="kv"><dt>Âge</dt><dd>' + age + ' ans · ' + (p.sex === 'F' ? 'femme' : 'homme') + (p.alive ? '' : ' · décès : ' + esc(p.cause)) + '</dd>' +
-        '<dt>Classe</dt><dd>' + E.CLASSES[p.cls] + (p.cls !== p.clsOrig ? ' (origine ' + E.CLASSES[p.clsOrig] + ')' : '') + '</dd>' +
-        '<dt>Diplôme</dt><dd>' + (p.statut === 'enfant' ? 'scolarisé·e' : E.EDU[p.edu]) + '</dd>' +
-        '<dt>Situation</dt><dd>' + esc(p.statut) + (p.statut === 'actif' ? (p.job ? ' · ' + esc(p.job) + ', ' + p.salaire.toLocaleString('fr-FR') + ' €/mois' : ' · au chômage') : '') + '</dd>' +
-        '<dt>Logement</dt><dd>' + (p.parts && p.parts.im > 0 ? 'Propriétaire' + (p.parts.dette > 0 ? ', rembourse ' + Math.round(p.parts.mens) + ' €/mois' : '') : p.loyer ? 'Locataire (loyer ≈ ' + p.loyer + ' €/mois)' : p.partner && S.byId.get(p.partner)?.parts?.im > 0 ? 'Chez son/sa conjoint·e' : '—') + '</dd>' +
-        '<dt>Patrimoine</dt><dd>' + Math.round(p.wealth).toLocaleString('fr-FR') + ' €' + (p.parts && p.wealth > 0 ? '<br><span class="note">' + [['épargne', p.parts.ep], ['logement', p.parts.im], ['placements', p.parts.pl], ['biens professionnels', p.parts.pro], ['reste à rembourser', -(p.parts.dette || 0)]].filter(x => Math.abs(x[1]) >= 500).map(x => x[0] + ' ' + Math.round(x[1]).toLocaleString('fr-FR') + ' €').join(' · ') + '</span>' : '') + '</dd>' +
-        '<dt>Couple</dt><dd>' + (p.partner ? (p.married ? 'marié·e à ' : 'en couple avec ') + personLink(S, p.partner) : 'seul·e') + '</dd>' +
-        (p.parents.length ? '<dt>Parents</dt><dd>' + p.parents.map(id => personLink(S, id)).join(', ') + '</dd>' : '') +
-        (kids ? '<dt>Enfants</dt><dd>' + kids + '</dd>' : '') +
-        '<dt>Santé</dt><dd><div class="bar"><i style="width:' + Math.round(p.health * 100) + '%"></i></div></dd>' +
-        '<dt>Bien-être</dt><dd><div class="bar"><i style="width:' + Math.round(p.happy * 100) + '%;background:var(--mag)"></i></div></dd>' +
-        Object.entries(E.TRAITS).map(([k, l]) => '<dt>' + l + '</dt><dd><div class="bar"><i style="width:' + Math.round(p[k] * 100) + '%;background:var(--ink);opacity:.55"></i></div></dd>').join('') +
-        '<dt>Valeurs</dt><dd>' + (p.trad > 0.6 ? 'traditionnelles' : p.trad < 0.4 ? 'libérales' : 'modérées') + ' (' + Math.round(p.trad * 100) + ' / 100)</dd>' +
-        (ties.length ? '<dt>Proches</dt><dd>' + ties.slice(0, 10).map(q => personLink(S, q.id)).join(', ') + (ties.length > 10 ? ' et ' + (ties.length - 10) + ' autres' : '') + '</dd>' : '<dt>Proches</dt><dd>personne</dd>') + '</dl>' +
-        (p.choix && p.choix.length ? '<h3 style="margin:14px 0 4px">Grandes décisions</h3><ul class="log">' + p.choix.slice().reverse().map(c => '<li><time>' + esc(gameDate(c.d)) + '</time>' + esc(c.q) + ' <span class="note">(' + c.p + ' % de chances de faire ce choix' + (c.why.length ? ' ; ' + c.why.map(w => (w[1] > 0 ? 'pour : ' : 'contre : ') + w[0]).map(esc).join(', ') : '') + ')</span></li>').join('') + '</ul>' : '') +
-        '<h3 style="margin:14px 0 4px">Biographie</h3><ul class="log">' + (p.log.length ? p.log.slice().reverse().map(e => '<li><time>' + esc(gameDate(e.d)) + '</time>' + esc(e.t) + '</li>').join('') : '<li>Rien de notable depuis le début de la timeline.</li>') + '</ul>';
-    }
+    else h = ficheHtml(S, p);
   }
   const side = $('side');
   if (side.dataset.h !== h) { side.innerHTML = h; side.dataset.h = h; }
@@ -414,12 +593,13 @@ $('side').addEventListener('click', e => { const b = e.target.closest('[data-p]'
 $('vFiche').addEventListener('click', () => { view = 'fiche'; renderSide(); save(); });
 $('vChron').addEventListener('click', () => { view = 'chron'; renderSide(); save(); });
 $('vHist').addEventListener('click', () => { view = 'hist'; renderSide(); save(); });
-$('q').addEventListener('input', () => {
-  const s = sims.get(cur), t = $('q').value.trim().toLowerCase();
-  if (!s || t.length < 2) { $('hits').innerHTML = ''; return; }
+function resultats(texte) {
+  const s = sims.get(cur), t = texte.trim().toLowerCase();
+  if (!s || t.length < 2) return '';
   const hits = s.S.people.filter(p => p.alive && E.nameOf(p).toLowerCase().includes(t)).slice(0, 12);
-  $('hits').innerHTML = hits.length ? hits.map(p => '<button data-p="' + p.id + '">' + esc(E.nameOf(p)) + ' · ' + Math.floor(E.ageOf(s.S, p)) + ' ans</button>').join('') : '<p class="note">Personne de vivant à ce nom.</p>';
-});
+  return hits.length ? hits.map(p => '<button data-p="' + p.id + '">' + esc(E.nameOf(p)) + ' · ' + Math.floor(E.ageOf(s.S, p)) + ' ans</button>').join('') : '<p class="note">Personne de vivant à ce nom.</p>';
+}
+$('q').addEventListener('input', () => { $('hits').innerHTML = resultats($('q').value); });
 $('hits').addEventListener('click', e => { const b = e.target.closest('[data-p]'); if (b) { select(+b.dataset.p); $('hits').innerHTML = ''; $('q').value = ''; } });
 
 // ---------- Statistiques ----------
@@ -561,6 +741,7 @@ function start(d) {
   if (d && METRICS[d.metric]) $('metric').value = d.metric;
   renderTabs(); renderSide(); storeNote();
   requestAnimationFrame(tick);
+  route3();
   connectDb();
 }
 window.claude?.hot?.snapshot?.(snap);
