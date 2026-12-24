@@ -95,7 +95,7 @@ td .row{display:flex;gap:6px;flex-wrap:wrap}
 .v3-fiche .tete{display:flex;gap:10px;align-items:flex-start}.v3-fiche .tete>div{flex:1}
 .v3-fiche .act{font-size:15px;margin:2px 0 0}
 .v3-fiche .row{display:flex;gap:8px;flex-wrap:wrap}.v3-fiche .row button{flex:1 1 130px;padding:0 10px;white-space:nowrap}#v3 .v3-fiche .row button:not(.go){border-color:var(--line)}
-#v3corps>h3:first-child{display:none}
+#v3corps>div>h3:first-child{display:none}#v3corps li.ici{font-weight:600}#v3corps .log time{display:inline-block;width:4.2em;font-weight:400}
 .v3-corps{overflow:auto;overscroll-behavior:contain;user-select:text;-webkit-user-select:text}
 #v3 .v3-x{min-width:44px;padding:0;font-size:20px;background:none}
 @media(min-width:900px){.v3-fiche{left:auto;right:10px;bottom:10px;width:360px;border-radius:12px;max-height:calc(100% - 210px)}}
@@ -187,7 +187,7 @@ td .row{display:flex;gap:6px;flex-wrap:wrap}
     <div class="model">
       <p><b>Hasard.</b> Chaque timeline tire au démarrage un destin secret. Le numéro de ville fixe seulement les habitants de départ ; ensuite les rencontres, les accidents, les récessions et la part de hasard de chaque décision en dépendent. Deux timelines de la même ville divergent. Le passé d'une timeline reste fixe : à la réouverture, la même histoire est rejouée jusqu'au jour courant.</p>
       <p><b>Timeline immuable.</b> Elle est définie par sa ville, sa population, sa vitesse, son destin et son heure de départ. Le jour simulé se déduit de l'heure réelle : pas de pause, pas de modification.</p>
-      <p><b>Vue 3D.</b> C'est une autre façon de regarder la même ville : elle lit la simulation sans rien y changer. Chacun va de chez soi à son lieu de journée en suivant les trottoirs, à allure normale. Quand la timeline va vite, seule une partie des journées est donc montrée. Les horaires, le chemin exact et les petits pas dans la cour ou au jardin sont une mise en scène.</p>
+      <p><b>Vue 3D.</b> C'est une autre façon de regarder la même ville : elle lit la simulation sans rien y changer. Chacun va de chez soi à son lieu de journée en suivant les trottoirs, à allure normale, avec parfois des courses, une promenade au parc ou une visite chez un vrai proche ; les enfants de 3 à 10 ans vont à l'école avec un parent. Quand la timeline va vite, seule une partie des journées est donc montrée. Les horaires, les chemins, les sorties et la circulation sont une mise en scène, sans effet sur l'histoire.</p>
       <p><b>Décisions.</b> Les habitants font eux-mêmes leurs grands choix : avoir un enfant, choisir un·e partenaire ou rester seul·e, partir, choisir un emploi parmi plusieurs offres, acheter ou rester locataire, faire des études, rester au foyer, voter. Chacun note ses options en additionnant des raisons (sa situation, ses proches, l'état de la ville) et choisit avec une part de hasard (modèle logit, McFadden 1974). La fiche de chaque habitant montre ses grandes décisions et leurs raisons.</p>
       <p><b>Une société qui se fait elle-même.</b> Seuls viennent de l'extérieur les récessions nationales (4 en 75 ans) et les épidémies (3 en 75 ans). Une récession frappe d'abord les entreprises qui vendent hors de la ville ; commerces et services dépendent, eux, des dépenses des habitants. Pour l'instant cette contagion reste presque nulle dans le modèle, alors qu'on attend 1,6 emploi local perdu par emploi industriel perdu (Moretti 2010) : les chômeurs retrouvent souvent un poste dans le commerce local et gardent une partie de leurs revenus. Tous les 5 ans, les habitants votent pour ou contre plus de bourses d'études, ce qui change l'accès aux études des générations suivantes.</p>
       <p><b>Calibrage.</b> Les probabilités ne sont plus fixées à la main : elles partent de statistiques publiques et d'études (INSEE, DEPP, Céreq, INED, méta-analyses en psychologie). Un script fait tourner des villes de test et ajuste les paramètres internes jusqu'à retrouver l'espérance de vie, la fécondité par âge, la vie en couple et les divorces observés en France.</p>
@@ -483,10 +483,11 @@ addEventListener('hashchange', route3);
 $('ouvrir3d').addEventListener('click', () => { location.hash = 'ville-3d'; ouvrir3(); });
 const quitter3 = () => { location.hash = 'plan'; fermer3(); };
 $('v3fermer').addEventListener('click', quitter3); $('v3msgB').addEventListener('click', quitter3);
+const heureTxt = h => String(Math.floor(h) % 24).padStart(2, '0') + 'h' + String(Math.floor(h % 1 * 6) * 10).padStart(2, '0');
 function image3(s, now) {
   const behind = s.S.day < targetDay(s.def, now);
   vue3.ville(s.S, s.def); vue3.image(performance.now(), behind);
-  const h = vue3.heure(), t = String(Math.floor(h) % 24).padStart(2, '0') + 'h' + String(Math.floor(h % 1 * 6) * 10).padStart(2, '0') + '|' + s.S.day + behind;
+  const h = vue3.heure(), t = heureTxt(h) + '|' + s.S.day + behind;
   if (t !== heure3) { heure3 = t; $('v3h').textContent = t.slice(0, 5); $('v3d').textContent = gameDate(s.S.day) + (behind ? ' · recalcul en cours' : ''); }
 }
 function choisir3(id) { info3 = null; plus3 = false; sel = id; view = 'fiche'; vue3.choisir(id); fiche3(); }
@@ -500,13 +501,14 @@ function fiche3() {
     $('v3act').textContent = Math.floor(E.ageOf(S, p)) + ' ans · ' + (p.alive ? vue3.activite(p.id) : 'décès : ' + p.cause);
     const suit = vue3.suivi() === p.id; $('v3suivre').textContent = suit ? 'Ne plus suivre' : 'Suivre'; $('v3suivre').hidden = !p.alive;
     $('v3plus').textContent = plus3 ? 'Réduire' : 'Voir la fiche'; $('v3plus').setAttribute('aria-expanded', plus3);
-    corps3(plus3 ? ficheHtml(S, p) : '');
+    const jour = plus3 && p.alive ? vue3.journee(p.id) : [];
+    corps3(plus3 ? (jour.length ? '<h3 class="v3-t">Sa journée en 3D</h3><ul class="log">' + jour.map(e => '<li' + (e.encours ? ' class="ici"' : '') + '><time>' + heureTxt(e.h) + '</time>' + esc(e.texte) + '</li>').join('') + '</ul>' : '') + '<div>' + ficheHtml(S, p) + '</div>' : '');
   } else if (info3) {
     const gens = ids => { const l = ids.map(id => S.byId.get(id)).filter(q => q && q.alive); return l.length ? '<div class="hits">' + l.slice(0, 40).map(q => '<button data-p="' + q.id + '">' + esc(E.nameOf(q)) + ' · ' + Math.floor(E.ageOf(S, q)) + ' ans</button>').join('') + '</div>' + (l.length > 40 ? '<p class="note">et ' + (l.length - 40) + ' autres</p>' : '') : '<p class="note">Personne.</p>'; };
     const maison = info3.type === 'maison';
     $('v3nom').textContent = maison ? 'Logement, ' + info3.nom : info3.nom;
     $('v3act').textContent = maison ? (info3.habitent.length ? info3.habitent.length + ' habitant' + (info3.habitent.length > 1 ? 's' : '') : 'Logement inoccupé') : (info3.ici.length ? info3.ici.length + ' personne' + (info3.ici.length > 1 ? 's' : '') + ' sur place' : 'Personne sur place en ce moment');
-    corps3(maison ? (info3.habitent.length ? gens(info3.habitent) : '') : info3.ici.length ? gens(info3.ici) : '');
+    corps3(maison ? (info3.habitent.length ? gens(info3.habitent) : '') + (info3.visites.length ? '<p class="note">En visite en ce moment</p>' + gens(info3.visites) : '') : info3.ici.length ? gens(info3.ici) : '');
   }
   $('v3btn').hidden = !p;
   const suit = vue3.suivi() != null; $('v3man').hidden = $('v3alt').hidden = !tactile || suit;

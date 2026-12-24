@@ -48,6 +48,7 @@
     const vitres = [];       // fenêtres, éclairées la nuit
     const arbres = [], lampes = [], voitures = [];
     const lots = [], lieux = {};
+    let temps = 0;           // secondes depuis l'ouverture
 
     // Géométrie statique regroupée par secteur, pour limiter le nombre d'appels de dessin
     const secteurs = new Map();
@@ -183,6 +184,11 @@
       const za = devant + f * 0.8, zb = bord - f * 0.5;
       lot.zone = { x0: cx - w / 2 + 0.6, x1: cx + w / 2 - 0.6, z0: Math.min(za, zb), z1: Math.max(za, zb) };
       if (h2 > 0.35) arbre(cx + (h1 < 0.5 ? -1 : 1) * (larg / 2 - 1.6), bord - f * (recul + d + 2.6), 0.75 + h3 * 0.5, h1 > 0.85);
+      if (h1 > 0.3) for (const c of [-1, 1]) { // massifs au pied de la façade
+        const mx = cx + c * (w / 4 + 0.5), mz = devant + f * 0.32; boite(mx, 0.15, mz, w / 2 - 2.2, 0.3, 0.5, 0x4f7f45);
+        for (let n = -1; n <= 1; n++) boite(mx + n * (w / 8 - 0.3), 0.42, mz, 0.34, 0.2, 0.34, [0xe8577a, 0xf2c84b, 0xffffff, 0xb46bd1][Math.floor(hash(k * 7 + n + c * 3) * 4)]);
+      }
+      if (p.q !== 0 || larg < 25) boite(cx + larg * 0.18, 0.15, bord - f * 0.35, 0.3, 1.05, 0.3, [0xc9452f, 0x2f5d6b, 0xe0b23c][k % 3]); // boîte aux lettres
       solide(cx, lot.cz, w, d, h + 2, lot);
       lots.push(lot);
     }
@@ -204,6 +210,9 @@
         tube(cx + W * 0.28, 3.4, z0 + 9, 4.3, 0, 2, 8, 0x2f7a6d);
         for (const [u, v] of [[-0.43, 0.1], [-0.12, 0.08], [0.1, 0.1], [0.44, 0.12], [-0.44, 0.92], [-0.2, 0.9], [0.22, 0.92], [0.43, 0.88], [-0.42, 0.55], [0.44, 0.6]]) arbre(cx + u * W, z0 + v * (z1 - z0), 1.1 + hash(u * 991 | 0) * 0.5);
         for (const u of [-9, -4, 4, 9]) { boite(cx + u, 0.15, cz + 2.2, 1.8, 0.5, 0.5, 0x8a5b35); }
+        { const jx = cx + W * 0.24, jz = cz + 6; boite(jx, 0.15, jz, 11, 0.04, 6.5, 0xe6cf98); // aire de jeux
+          for (const s of [-1.6, 1.6]) { boite(jx - 3 + s, 0.15, jz, 0.12, 2.3, 0.12, 0xc9452f); } boite(jx - 3, 2.4, jz, 3.4, 0.12, 0.12, 0xc9452f); for (const s of [-0.7, 0.7]) { boite(jx - 3 + s, 0.65, jz, 0.55, 0.07, 0.3, 0x2f3a42); boite(jx - 3 + s, 0.7, jz, 0.04, 1.7, 0.04, 0xcccccc); }
+          boite(jx + 3, 0.15, jz - 1.4, 1.1, 1.8, 1.1, 0x2d6ea3); for (let n = 0; n < 5; n++) boite(jx + 3, 0.15, jz - 0.6 + n * 0.5, 0.9, 1.6 - n * 0.33, 0.5, 0xf2c84b); }
         L.dx = cx; L.dz = z1 - 3; L.zone = { x0: cx - W * 0.4, x1: cx + W * 0.4, z0: cz + 3, z1: z1 - 2 }; L.dehors = 1;
       } else {
         L.dehors = { 'École': 0.8, 'Université': 0.6, 'Port': 0.7 }[n] ?? 0.3;
@@ -239,6 +248,10 @@
         } else if (n === 'Commerces') {
           h = 6.4; d = 12; cz = z0 + 5 + d / 2; parvis(0xd2c4ab); const t = [0xe8a33d, 0x3f8f9e, 0xc84f5e, 0x5d8a55, 0x7a5a96], m = w / 5;
           for (let i = 0; i < 5; i++) { const x = cx + (i - 2) * m; const hh = 5.4 + (i % 2) * 1.6; boite(x, 0.15, cz, m - 0.15, hh, d, [0xf0e3c8, 0xe5cdb4, 0xf3efe4][i % 3]); boite(x, 2.7, cz + d / 2 + 0.8, m - 0.7, 0.3, 1.7, t[i]); boite(x, 3.3, cz + d / 2 + 0.1, m - 1, 0.8, 0.2, t[i]); if (i !== 2) vitres.push({ x, y: 1.6, z: cz + d / 2 + 0.06, a: 0, w: m - 2, h: 2, site: L }); }
+          for (const [u, c] of [[-17, 0x3f8f9e], [-5.2, 0xe8a33d], [5.2, 0xc84f5e], [17, 0x5d8a55]]) { // étals du marché
+            boite(cx + u, 0.15, z1 - 9.5, 3, 0.9, 1.5, 0x9b7448); for (const s of [-1.4, 1.4]) tube(cx + u + s, 0.15, z1 - 8.7, 0.05, 0.05, 2.3, 4, 0xffffff); pignon(cx + u, 2.4, z1 - 9.3, 3.4, 0.6, 2.4, c, 0xffffff);
+            for (let i = 0; i < 4; i++) boite(cx + u - 1.05 + i * 0.7, 1.05, z1 - 9.5, 0.55, 0.22, 1.1, [0xd23c3a, 0xf2c84b, 0x6ea84a, 0xe88a35][i]);
+          }
           for (const u of [-14, -9, 9, 14]) { tube(cx + u, 0.15, z1 - 4, 0.08, 0.08, 2.3, 5, 0x6d5a45); tube(cx + u, 2.2, z1 - 4, 1.7, 0, 0.8, 8, u % 2 ? 0xc84f5e : 0xe8a33d); tube(cx + u, 0.75, z1 - 4, 0.7, 0.7, 0.08, 8, 0xffffff); }
         } else if (n === 'Hôpital') {
           h = 19; d = 13; cz = z0 + 4 + d / 2; parvis(0xc9cdca); boite(cx, 0.15, cz, w * 0.72, h, d, 0xf6f7f4, 0xb9c1c4); boite(cx, 0.15, cz + 3, w, 6.4, d, 0xe6ebe9, 0xb9c1c4);
@@ -311,6 +324,8 @@
       for (const [x, z] of [[x0 + 4.7, z0 + 4.7], [p.cx, z1 - 4.4], [x1 - 4.7, z0 + 16]]) lampes.push([x, z]);
       for (let i = 0; i < 3; i++) if (hash(p.i * 91 + p.j * 37 + i * 3) < 0.5) voiture(x0 + 13 + i * 11, z1 - 2.9, Math.PI / 2, k * 5 + i);
     }
+    for (const x of [VX[3], VX[7]]) for (let j = 0; j < HZ.length - 1; j++) for (const u of [0.3, 0.5, 0.7]) for (const c of [-1, 1]) arbre(x + c * 6.5, lerp(HZ[j], HZ[j + 1], u), 0.72, false); // avenues plantées
+    for (let j = 0; j < HZ.length - 1; j++) { const z = lerp(HZ[j], HZ[j + 1], 0.5), x = cote - 2.4; if (z > 235 && z < 305) continue; boite(x, 0, z, 0.6, 0.55, 2.2, 0x8a5b35); boite(x - 0.3, 0.5, z, 0.12, 0.6, 2.2, 0x8a5b35); } // bancs face à la mer
     // Marquage : axes et passages piétons
     for (const z of HZ) for (let i = 0; i < VX.length - 1; i++) for (let x = VX[i] + 10; x < VX[i + 1] - 8; x += 6) boite(x, 0, z, 2.6, 0.03, 0.16, 0xe8e6dc);
     for (const x of VX) for (let j = 0; j < HZ.length - 1; j++) for (let z = HZ[j] + 10; z < HZ[j + 1] - 8; z += 6) boite(x, 0, z, 0.16, 0.03, 2.6, 0xe8e6dc);
@@ -344,6 +359,14 @@
     }
     secteurs.clear();
 
+    // ---------- Voiliers ----------
+    const voiliers = [[cote + 90, 90], [cote + 150, 330], [cote + 70, 420], [cote + 210, 190]].map(([x, z], i) => {
+      const g = new T.Group(), m = (geo, c, px, py, pz) => { const o = new T.Mesh(geo, new T.MeshLambertMaterial({ color: c, side: T.DoubleSide, flatShading: true })); o.position.set(px, py, pz); g.add(o); };
+      m(new T.CylinderGeometry(1.5, 0.7, 1.4, 6).scale(1, 1, 3), [0xf5f2ea, 0xc9452f, 0x2d6ea3, 0xe0b23c][i], 0, 0.4, 0); m(new T.CylinderGeometry(0.09, 0.09, 11, 5), 0x7a5a40, 0, 6, 0.4);
+      const v = new T.BufferGeometry(); v.setAttribute('position', new T.Float32BufferAttribute([0, 1.8, 0.2, 0, 11, 0.3, 0.7, 1.8, -4.2, 0, 1.6, 0.8, 0, 9.5, 0.6, 0.4, 1.6, 4], 3)); v.computeVertexNormals(); m(v, 0xffffff, 0, 0, 0);
+      g.position.set(x, -1.6, z); g.rotation.y = i * 1.3 + 0.4; scene.add(g); return g;
+    });
+
     // ---------- Éléments répétés ----------
     const M = new T.Matrix4(), Q = new T.Quaternion(), P3 = new T.Vector3(), S3 = new T.Vector3(), HAUT = new T.Vector3(0, 1, 0), C = new T.Color();
     function repete(geo, mat, n, poser, ombre) {
@@ -356,7 +379,7 @@
     const feuillus = arbres.filter(a => !a.pin), pins = arbres.filter(a => a.pin);
     const vert = (m, i, h) => m.setColorAt(i, C.setHSL(0.25 + h * 0.06, 0.36 + h * 0.12, 0.3 + h * 0.12));
     repete(new T.CylinderGeometry(0.16, 0.24, 2.4, 5), new T.MeshLambertMaterial({ color: 0x7a5a40 }), arbres.length, (i, m) => { const a = arbres[i]; poseM(m, i, a.x, 1.1 * a.t, a.z, 0, a.t, a.t, a.t); }, true);
-    repete(new T.IcosahedronGeometry(1.9, 1), mou(), feuillus.length, (i, m) => { const a = feuillus[i], h = hash(i * 3 + 8); poseM(m, i, a.x, 3.7 * a.t, a.z, h * 6, a.t, a.t * (0.95 + h * 0.4), a.t); vert(m, i, h); }, true);
+    const feuillages = repete(new T.IcosahedronGeometry(1.9, 1), mou(), feuillus.length, (i, m) => { const a = feuillus[i], h = hash(i * 3 + 8); poseM(m, i, a.x, 3.7 * a.t, a.z, h * 6, a.t, a.t * (0.95 + h * 0.4), a.t); vert(m, i, h); }, true);
     repete(new T.ConeGeometry(1.7, 5.6, 7), mou(), pins.length, (i, m) => { const a = pins[i], h = hash(i * 3 + 9); poseM(m, i, a.x, 4.4 * a.t, a.z, h * 6, a.t, a.t, a.t); m.setColorAt(i, C.setHSL(0.36, 0.3, 0.22 + h * 0.08)); }, true);
     repete(new T.BoxGeometry(1.75, 0.62, 4.1), new T.MeshLambertMaterial(), voitures.length, (i, m) => { const v = voitures[i]; poseM(m, i, v.x, 0.68, v.z, v.a, 1, 1, 1); m.setColorAt(i, C.set(v.c)); }, true);
     repete(new T.BoxGeometry(1.55, 0.6, 2.1), new T.MeshLambertMaterial({ color: 0x26343d }), voitures.length, (i, m) => { const v = voitures[i]; poseM(m, i, v.x - Math.sin(v.a) * 0.25, 1.26, v.z - Math.cos(v.a) * 0.25, v.a, 1, 1, 1); }, false);
@@ -371,6 +394,66 @@ repete(new T.CylinderGeometry(0.33, 0.33, 0.24, 10).rotateZ(Math.PI / 2), new T.
     const halos = repete(new T.PlaneGeometry(13, 13).rotateX(-Math.PI / 2), matHalo, lampes.length, (i, m) => poseM(m, i, lampes[i][0], 0.24, lampes[i][1], 0, 1, 1, 1), false);
     const meshVitres = repete(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial(), vitres.length, (i, m) => { const v = vitres[i]; poseM(m, i, v.x, v.y, v.z, v.a, v.w, v.h, 1); m.setColorAt(i, C.set(0x5f7f8d)); }, false);
     const bouffees = repete(new T.IcosahedronGeometry(1, 1), new T.MeshLambertMaterial({ color: 0xe9e7e2, transparent: true, opacity: 0.55, depthWrite: false }), fumees.length * 6, () => {}, false);
+
+    // Feuillage selon la date de la simulation : printemps clair, été vert, automne roux, hiver gris-brun
+    const SAISONS = [[0.09, 0.12, 0.42], [0.25, 0.44, 0.45], [0.28, 0.4, 0.33], [0.075, 0.62, 0.42]]; // hiver, printemps, été, automne
+    let moisVu = -1;
+    function saison(jour) {
+      const q = Math.floor(jour % 365 / 10); if (q === moisVu) return; moisVu = q;
+      const x = ((jour % 365) / 365 * 4 + 3.65) % 4, i = Math.floor(x), k = lisse(0.55, 1, x - i), a = SAISONS[i], b = SAISONS[(i + 1) % 4];
+      const A = new T.Color().setHSL(...a), B = new T.Color().setHSL(...b);
+      for (let n = 0; n < feuillus.length; n++) { const h = hash(n * 3 + 8); feuillages.setColorAt(n, C.copy(A).lerp(B, clamp(k * 1.6 - h * 0.6, 0, 1)).offsetHSL((h - 0.5) * 0.04, 0, (h - 0.5) * 0.1)); }
+      feuillages.instanceColor.needsUpdate = true;
+    }
+
+    // Nuages et mouettes
+    const matNuage = new T.MeshLambertMaterial({ color: 0xffffff, emissive: 0x8a96a0, flatShading: true, fog: false });
+    const nuages = repete(new T.IcosahedronGeometry(1, 1), matNuage, 48, () => {}, false);
+    const mouettes = (() => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute([0, 0, 0.35, 0, 0, -0.35, 1.5, 1, -0.25, 0, 0, 0.35, -1.5, 1, -0.25, 0, 0, -0.35], 3)); return repete(g, new T.MeshBasicMaterial({ color: 0xf6f6f2, side: T.DoubleSide }), 12, () => {}, false); })();
+    function ambiance() {
+      for (let i = 0; i < 48; i++) { const n = i >> 2, j = i & 3, x = ((hash(n * 7 + 1) * 1900 + temps * 2.2) % 1900) - 640, r = 16 + hash(n * 5) * 16, w = r * (1 - j * 0.17); poseM(nuages, i, x + (j - 1.5) * r * 1.15, 190 + hash(n * 3) * 60 + (j & 1) * r * 0.25, hash(n * 11 + 2) * 1500 - 560, i, w * 1.3, w * 0.55, w); }
+      nuages.instanceMatrix.needsUpdate = true; matNuage.emissive.setHex(0x8a96a0).multiplyScalar(1 - nuit * 0.93);
+      mouettes.visible = nuit < 0.7;
+      for (let i = 0; i < 12; i++) { const a = temps * (0.16 + hash(i) * 0.12) + i * 1.7, r = 16 + hash(i * 3 + 1) * 34, k = 0.9; poseM(mouettes, i, cote + 14 + Math.cos(a) * r, 20 + hash(i * 5) * 16 + Math.sin(a * 2) * 2, 250 + (i % 3) * 55 + Math.sin(a) * r, -a, k, k * (0.35 + Math.sin(temps * 7 + i * 2) * 0.45), k); }
+      mouettes.instanceMatrix.needsUpdate = true;
+      voiliers.forEach((g, i) => { g.position.y = -1.6 + Math.sin(temps * 0.9 + i) * 0.18; g.rotation.z = Math.sin(temps * 0.7 + i * 2) * 0.05; });
+    }
+
+    // ---------- Circulation ----------
+    // Voitures de décor : chacune fait le tour d'un quartier, à droite, et s'arrête devant les piétons.
+    const roulantes = [];
+    for (let i = 0; i < 16; i++) {
+      const c0 = Math.floor(hash(i * 13 + 3) * 8), l0 = Math.floor(hash(i * 17 + 5) * 6), c1 = c0 + 2 + Math.floor(hash(i * 19 + 1) * (9 - c0)), l1 = Math.min(8, l0 + 2 + Math.floor(hash(i * 23 + 7) * 3)), horaire = i % 2 === 0;
+      const e = horaire ? 1.9 : -1.9, x0 = VX[c0] + e, x1 = VX[Math.min(11, c1)] - e, z0 = HZ[l0] + (horaire ? 1.9 : -0.95), z1 = HZ[l1] - (horaire ? 0.95 : -1.9), R = 4.2, pts = [];
+      for (const [cx, cz, a0] of [[x1 - R, z0 + R, 0], [x1 - R, z1 - R, 1], [x0 + R, z1 - R, 2], [x0 + R, z0 + R, 3]]) for (let k = 0; k <= 5; k++) { const a = (a0 + k / 5) * Math.PI / 2; pts.push([cx + Math.sin(a) * R, cz - Math.cos(a) * R]); }
+      if (!horaire) pts.reverse();
+      const v = { pts, i: Math.floor(hash(i * 29) * 24), x: 0, z: 0, dx: 1, dz: 0, v: 0, vmax: 7 + hash(i * 31) * 2.5, camion: i % 5 === 4, c: [0xd8dde0, 0xb8332f, 0x2d6ea3, 0xe0b23c, 0x4c8a5b, 0x2f3a42][i % 6], attente: 0 };
+      [v.x, v.z] = pts[v.i]; roulantes.push(v);
+    }
+    const nR = roulantes.length, matPhare = new T.MeshBasicMaterial({ color: 0xffffff }), matFeu = new T.MeshBasicMaterial({ color: 0xc02020 });
+    const rCaisse = repete(new T.BoxGeometry(1.75, 0.62, 4.1), new T.MeshLambertMaterial(), nR, (i, m) => m.setColorAt(i, C.set(roulantes[i].camion ? 0xf2efe6 : roulantes[i].c)), true);
+    const rCabine = repete(new T.BoxGeometry(1.55, 0.6, 2.1), new T.MeshLambertMaterial(), nR, (i, m) => m.setColorAt(i, C.set(roulantes[i].camion ? 0xf2efe6 : 0x26343d)), true);
+    const rRoues = repete(new T.CylinderGeometry(0.33, 0.33, 0.24, 10).rotateZ(Math.PI / 2), new T.MeshLambertMaterial({ color: 0x1b1f22 }), nR * 4, () => {}, false);
+    const rPhares = repete(new T.BoxGeometry(1.5, 0.14, 0.06), matPhare, nR, () => {}, false), rFeux = repete(new T.BoxGeometry(1.5, 0.14, 0.06), matFeu, nR, () => {}, false);
+    function circulation(dt) {
+      for (let i = 0; i < nR; i++) {
+        const v = roulantes[i]; let q = v.pts[(v.i + 1) % v.pts.length], libreDevant = 14;
+        const devant = (x, z, demi) => { const rx = x - v.x, rz = z - v.z, av = rx * v.dx + rz * v.dz; return av > 0 && av < 14 && Math.abs(rx * v.dz - rz * v.dx) < demi ? av : 99; };
+        for (const a of agents.values()) if (a.vu && a.etat === 'marche') libreDevant = Math.min(libreDevant, devant(a.rx, a.rz, 1.7) - 3.4);
+        if (v.attente < 6) for (let j = 0; j < nR; j++) if (j !== i) { const b = roulantes[j], meme = b.dx * v.dx + b.dz * v.dz > 0.5; if (meme || j < i) libreDevant = Math.min(libreDevant, devant(b.x, b.z, meme ? 1.5 : 2.6) - 6); }
+        const but = clamp(libreDevant * 0.9, 0, v.vmax * (Math.hypot(q[0] - v.x, q[1] - v.z) < 3 ? 0.6 : 1));
+        v.v += clamp(but - v.v, -11 * dt, 3 * dt); v.attente = v.v < 0.2 ? v.attente + dt : Math.max(0, v.attente - dt * 3);
+        let d = Math.max(0, v.v) * dt;
+        while (d > 0) { q = v.pts[(v.i + 1) % v.pts.length]; const dx = q[0] - v.x, dz = q[1] - v.z, l = Math.hypot(dx, dz); if (l <= d) { v.x = q[0]; v.z = q[1]; v.i = (v.i + 1) % v.pts.length; d -= l; } else { v.x += dx / l * d; v.z += dz / l * d; d = 0; v.vx = dx / l; v.vz = dz / l; } }
+        if (v.vx !== undefined) { const f = 1 - Math.exp(-dt * 7); v.dx += (v.vx - v.dx) * f; v.dz += (v.vz - v.dz) * f; const l = Math.hypot(v.dx, v.dz) || 1; v.dx /= l; v.dz /= l; }
+        const a = Math.atan2(v.dx, v.dz), c = v.dz, s = v.dx, k = v.camion;
+        poseM(rCaisse, i, v.x, 0.68, v.z, a, 1, 1, 1); poseM(rCabine, i, v.x - s * (k ? 0.5 : 0.25), k ? 1.55 : 1.26, v.z - c * (k ? 0.5 : 0.25), a, k ? 1.1 : 1, k ? 2 : 1, k ? 1.4 : 1);
+        for (let n = 0; n < 4; n++) { const u = n & 1 ? 0.8 : -0.8, w = n & 2 ? 1.3 : -1.3; poseM(rRoues, i * 4 + n, v.x + c * u + s * w, 0.36, v.z - s * u + c * w, a, 1, 1, 1); }
+        poseM(rPhares, i, v.x + s * 2.06, 0.76, v.z + c * 2.06, a, 1, 1, 1); poseM(rFeux, i, v.x - s * 2.06, 0.76, v.z - c * 2.06, a, 1, 1, 1);
+      }
+      for (const m of [rCaisse, rCabine, rRoues, rPhares, rFeux]) m.instanceMatrix.needsUpdate = true;
+      matPhare.color.set(0xb9c0c0).lerp(C.set(0xfff2c4), nuit);
+    }
 
     // ---------- Ciel et lumière ----------
     const uCiel = { haut: { value: new T.Color() }, bas: { value: new T.Color() }, soleil: { value: new T.Vector3(0, 1, 0) }, eclat: { value: new T.Color() } };
@@ -423,7 +506,7 @@ repete(new T.CylinderGeometry(0.33, 0.33, 0.24, 10).rotateZ(Math.PI / 2), new T.
     }
 
     // ================= Habitants =================
-    let S = null, def = null, hor = null, t = 0, ancre = 0, dernierJour = -1, agents = new Map(), foyers = new Map();
+    let S = null, def = null, hor = null, t = 0, ancre = 0, jourN = 0, jourBase = 0, dernierJour = -1, agents = new Map(), foyers = new Map();
     const versLot = home => {
       const cle = home.x.toFixed(5) + ':' + home.y.toFixed(5); let l = foyers.get(cle); if (l) return l;
       const q = home.x > 0.61 ? 0 : home.x > 0.29 ? 1 : 2; let bd = 1e9;
@@ -460,7 +543,7 @@ repete(new T.CylinderGeometry(0.33, 0.33, 0.24, 10).rotateZ(Math.PI / 2), new T.
 
     function creer(p) {
       const o = hash(p.id * 3 + 1), o2 = hash(p.id * 7 + 4), o3 = hash(p.id * 11 + 9);
-      return { p, id: p.id, o, o2, o3, lot: null, dest: null, but: null, etat: 'la', dehors: false, x: 0, z: 0, rx: 0, rz: 0, cap: o * 6, pts: [], i: 0, de: null, phase: o * 6, anim: 0, pause: 0, cible: null, vu: false,
+      return { p, id: p.id, o, o2, o3, lot: null, dest: null, but: null, prog: [], seg: null, cle: '', vitSeg: 1.3, ecart: 0, etat: 'la', dehors: false, x: 0, z: 0, rx: 0, rz: 0, cap: o * 6, pts: [], i: 0, de: null, phase: o * 6, anim: 0, pause: 0, cible: null, vu: false,
         peau: [0xf2cdb0, 0xe5b48f, 0xc98f68, 0x9a6546, 0x6e4631][Math.floor(hash(hashTxt(p.nom)) * 5)], cheveux: [0x2a201b, 0x4a3324, 0x7a4f2d, 0xb98a4a, 0x8c3f22][Math.floor(hash(hashTxt(p.nom) + (o2 < 0.3 ? 5 : 1)) * 5)], pantalon: [0x2f3b4d, 0x4a4a4f, 0x6a5a48, 0x38506e, 0x23282e][Math.floor(o3 * 5)] };
     }
     function majIdentite(a) { // relit l'état de la simulation : âge, logement, activité
@@ -468,31 +551,84 @@ repete(new T.CylinderGeometry(0.33, 0.33, 0.24, 10).rotateZ(Math.PI / 2), new T.
       a.age = age; a.taille = age >= 17 ? 0.94 + a.o2 * 0.1 : 0.42 + 0.52 * Math.pow(age / 17, 0.75);
       a.vit = (age < 10 ? 1.2 : age > 70 ? 1.05 : 1.38) * (0.92 + a.o3 * 0.16);
       a.haut = opts.couleur(p.cls); a.poil = age > 62 ? 0xd5d3cd : age > 50 && a.o < 0.5 ? 0x8d8a85 : a.cheveux;
-      if (lot !== a.lot || dest !== a.dest || a.dep == null) {
-        a.lot = lot; a.dest = dest;
-        if (dest) {
-          const l = longueur(lot.dx, lot.dz, trajet({ k: 'd', site: lot }, dest, a.id)); a.duree = l / a.vit;
-          const parc = dest.nom === 'Parc', arr = parc ? 9.6 + a.o * 2.6 : 8 + a.o, ret = parc ? 17 + a.o2 * 2 : 17.8 + a.o2 * 2.6; // heures d'arrivée visées
-          a.dep = Math.max(hor.secondes(5.5), hor.secondes(arr) - a.duree); a.ret = Math.max(hor.secondes(15), hor.secondes(ret) - a.duree);
-        } else { a.dep = 0; a.ret = 0; }
+      a.lot = lot; a.dest = dest;
+    }
+
+    // ---------- Journée de chacun ----------
+    // Une suite d'étapes { t, site, motif } tirée au sort par habitant et par jour montré.
+    // Les visites se font chez de vrais proches de la simulation. Rien n'est renvoyé au moteur.
+    const alea = (id, k) => hash(id * 31 + jourN * 1009 + k * 7877);
+    const soiree = a => { const x = alea(a.id, 1); return a.age < 18 ? 'maison' : x < 0.24 ? 'courses' : x < 0.46 ? 'visite' : 'maison'; };
+    const duree = (de, vers, vit, idr) => longueur(de.dx, de.dz, trajet({ k: 'd', site: de }, vers, idr)) / vit;
+    const PAS_ENFANT = 1.15;
+    function proche(a, ok, k) { // un proche vivant, qui habite ailleurs, parmi les liens les plus forts et la famille
+      const p = a.p, vus = new Set(), l = [];
+      const liens = Object.keys(p.ties).map(Number).sort((x, y) => p.ties[y] - p.ties[x]).slice(0, 8);
+      for (const id of [...p.parents, ...p.children, ...liens]) { const b = agents.get(id); if (b && !vus.has(id) && b.age >= 18 && b.lot !== a.lot && ok(b)) { vus.add(id); l.push(b); } }
+      return l.length ? l[Math.floor(alea(a.id, k) * l.length)] : null;
+    }
+    function programme(a, enfants, meneur) {
+      const h = hor.secondes, u = hor.L / JOUR_S, al = k => alea(a.id, k), ecole = lieux['École'], prog = a.prog = [{ t: 0, site: a.lot, motif: '' }];
+      let fin = h(5.5), ici = a.lot;
+      const aller = (site, o) => { // o.t = départ, ou o.arr = heure d'arrivée visée
+        if (site === ici) return; const vit = o.vit || a.vit, idr = o.idr || a.id, d = duree(ici, site, vit, idr), dep = Math.max(o.t ?? o.arr - d, fin + (prog.length > 1 ? 6 : 0));
+        prog.push({ t: dep, site, motif: o.motif || '', qui: o.qui, vit, idr, sac: o.sac, ecart: o.ecart }); fin = dep + d; ici = site;
+      };
+      const magasin = k => { const m = lieux[al(k) < 0.5 ? 'Supermarché' : 'Commerces']; return m === a.dest ? lieux[m.nom === 'Commerces' ? 'Supermarché' : 'Commerces'] : m; };
+      const courses = o => { aller(magasin(2), { ...o, motif: 'courses' }); };
+      const rentrer = o => aller(a.lot, o || { t: fin });
+      if (meneur) { // jeune enfant : même départ, même chemin et même pas que son parent
+        const m = meneur.ecole, i = { vit: PAS_ENFANT, idr: meneur.id, ecart: m.enfants.indexOf(a) % 2 ? -0.75 : 0.75, qui: E.nameOf(meneur.p) };
+        aller(ecole, { t: m.dep, motif: 'ecole', ...i }); if (m.rdv) rentrer({ t: m.rdv, ...i }); else rentrer({ t: h(16.4) + al(4) * 40 * u });
+        return;
+      }
+      const noms = enfants && enfants.map(b => b.p.prenom).join(' et '), mene = { vit: PAS_ENFANT, idr: a.id, ecart: 0.001, qui: noms };
+      if (enfants) { aller(ecole, { arr: h(8.1 + a.o * 0.5), motif: 'accompagne', ...mene }); a.ecole = { dep: prog[1].t, rdv: null, enfants }; } else a.ecole = null;
+      const chercher = () => { // retour de l'école, si le parent peut y être à temps
+        const d = duree(ici, ecole, a.vit, a.id), R = Math.max(h(16.3) + al(5) * 50 * u, fin + 20 * u + d); if (R > h(19.8)) return false;
+        aller(ecole, { arr: R, motif: 'chercher', qui: noms }); a.ecole.rdv = fin + 8; rentrer({ t: a.ecole.rdv, ...mene }); return true;
+      };
+      if (a.dest) {
+        const parc = a.dest.nom === 'Parc';
+        aller(a.dest, enfants ? { t: fin + 8, motif: 'travail' } : { arr: h(parc ? 9.6 + a.o * 2.6 : 8 + a.o), motif: parc ? 'promenade' : a.p.statut === 'actif' ? 'travail' : 'ecole' });
+        if (enfants && chercher()) return;
+        const dm = duree(a.dest, a.lot, a.vit, a.id), depart = Math.max(h(15), h(parc ? 17 + a.o2 * 2 : 17.8 + a.o2 * 2.6) - dm, fin + 40 * u), choix = enfants ? 'maison' : soiree(a);
+        if (choix === 'visite' && !parc) {
+          const tient = b => depart + duree(a.dest, b.lot, a.vit, a.id) + 45 * u + duree(b.lot, a.lot, a.vit, a.id) < 950 * u; // rentrer vers minuit au plus tard
+          const b = proche(a, x => soiree(x) === 'maison' && tient(x), 3);
+          if (b) { const d2 = duree(b.lot, a.lot, a.vit, a.id); aller(b.lot, { t: depart, motif: 'visite', qui: E.nameOf(b.p) }); rentrer({ t: Math.max(fin + 45 * u, Math.min(860 * u, 895 * u - d2)) }); return; }
+        }
+        if (choix === 'courses' && depart + (duree(a.dest, magasin(2), a.vit, a.id) + duree(magasin(2), a.lot, a.vit, a.id)) < 850 * u) { courses({ t: Math.max(h(15), depart - 40 * u) }); rentrer({ t: fin + (35 + al(6) * 25) * u, sac: true }); return; }
+        rentrer({ t: depart }); return;
+      }
+      if (a.age < 16) return;
+      // sans lieu de journée : courses ou promenade, puis parfois une visite
+      if (al(7) < (enfants ? 0.5 : 0.7)) {
+        if (al(8) < 0.6) { courses(enfants ? { t: fin + 8 } : { arr: h(9.3 + al(9) * 3) }); rentrer({ t: fin + (30 + al(6) * 25) * u, sac: true }); }
+        else { aller(lieux['Parc'], { ...(enfants ? { t: fin + 8 } : { arr: h(9.3 + al(9) * 4) }), motif: 'promenade' }); rentrer({ t: fin + (45 + al(6) * 50) * u }); }
+      } else if (enfants) rentrer({ t: fin + 8 });
+      if (enfants) { chercher(); return; }
+      if (al(10) < 0.55) { // chez quelqu'un qui reste chez soi, sinon au parc
+        const b = proche(a, x => !x.dest && alea(x.id, 10) >= 0.55, 11), site = b ? b.lot : lieux['Parc'], d2 = duree(site, a.lot, a.vit, a.id);
+        if (Math.max(h(16.5), fin + 20 * u + duree(ici, site, a.vit, a.id)) + 50 * u + d2 < 890 * u) { aller(site, { arr: h(15.8 + al(12) * 1.5), motif: b ? 'visite' : 'promenade', qui: b && E.nameOf(b.p) }); rentrer({ t: fin + (50 + al(13) * 50) * u }); }
       }
     }
-    const voulu = a => a.dest && t >= a.dep && t < a.ret ? a.dest : a.lot;
+    function etape(a) { let i = a.prog.length - 1; while (i > 0 && a.prog[i].t > t) i--; return i; }
     const enPlace = a => { // dehors ou à l'intérieur une fois arrivé
-      const h = hor.heure(t), s = a.but;
-      a.dehors = s.type === 'lieu' ? a.o3 < s.dehors : a.age >= 4 && h > 8.5 && h < 19.6 && a.o3 < 0.3;
+      const h = hor.heure(t), s = a.but, m = a.seg?.motif;
+      a.dehors = m === 'accompagne' || m === 'chercher' ? true : s.type === 'lieu' ? a.o3 < (m === 'courses' ? 0.5 : s.dehors) : a.age >= 4 && h > 8.5 && h < 20.2 && (m === 'visite' ? a.o3 < 0.6 : a.o3 < 0.3);
     };
     const point = (a, z) => ({ x: lerp(z.x0, z.x1, Math.random()), z: lerp(z.z0, z.z1, Math.random()) });
-    function partir(a, but) {
+    function partir(a, seg) {
+      const but = seg.site; a.seg = seg; a.vitSeg = seg.vit || a.vit; a.ecart = seg.ecart ?? (a.o - 0.5) * 1.7;
       const de = a.etat === 'marche' ? (() => { const q = a.pts[a.i]; return q.k === 'd' ? { k: 'd', site: q.site } : { k: q.k, x: a.x, z: a.z, r: q.r, s: q.s }; })() : { k: 'd', site: a.but };
-      a.pts = trajet(de, but, a.id); a.i = 0; a.but = but; a.etat = 'marche'; a.dehors = true; a.cible = null;
+      a.pts = trajet(de, but, seg.idr || a.id); a.i = 0; a.but = but; a.etat = 'marche'; a.dehors = true; a.cible = null;
     }
     function poserAgent(a) { // place un habitant là où il doit être à l'instant t
-      const but = voulu(a); a.etat = 'la'; a.but = but; a.cible = null; a.pause = Math.random() * 8;
-      let ecoule = -1, dep = null;
-      if (a.dest) { if (but === a.dest) { ecoule = t - a.dep; dep = a.lot; } else if (t >= a.ret) { ecoule = t - a.ret; dep = a.dest; } }
-      if (dep && ecoule < a.duree) {
-        a.but = dep; a.x = dep.dx; a.z = dep.dz; partir(a, but); avancer(a, ecoule * a.vit);
+      const i = etape(a), seg = a.prog[i], but = seg.site; a.etat = 'la'; a.but = but; a.seg = seg; a.cible = null; a.pause = Math.random() * 8;
+      const dep = i > 0 ? a.prog[i - 1].site : null, ecoule = t - seg.t;
+      if (dep && ecoule < duree(dep, but, seg.vit, seg.idr)) {
+        a.but = dep; a.x = dep.dx; a.z = dep.dz; partir(a, seg); avancer(a, ecoule * a.vitSeg);
       } else { enPlace(a); const q = a.dehors ? point(a, but.zone) : { x: but.dx, z: but.dz }; a.x = q.x; a.z = q.z; }
       a.rx = a.x; a.rz = a.z;
     }
@@ -514,19 +650,33 @@ repete(new T.CylinderGeometry(0.33, 0.33, 0.24, 10).rotateZ(Math.PI / 2), new T.
         if (!p.alive) continue; vus.add(p.id);
         let a = agents.get(p.id); const neuf = !a;
         if (neuf) { a = creer(p); agents.set(p.id, a); }
-        a.p = p; majIdentite(a); if (neuf || tout) poserAgent(a);
+        a.p = p; majIdentite(a); if (neuf) a.neuf = true;
       }
       for (const id of agents.keys()) if (!vus.has(id)) agents.delete(id);
+      // de 3 à 10 ans, un parent du même foyer emmène l'enfant ; on préfère celui qui ne travaille pas
+      const menes = new Map(), guide = new Map();
+      for (const a of agents.values()) if (a.age >= 3 && a.age < 11 && a.dest) {
+        const l = a.p.parents.map(id => agents.get(id)).filter(b => b && b.lot === a.lot && b.age >= 18).sort((x, y) => !!x.dest - !!y.dest || x.id - y.id);
+        if (l[0]) { guide.set(a, l[0]); if (!menes.has(l[0])) menes.set(l[0], []); menes.get(l[0]).push(a); }
+      }
+      // les adultes d'abord : le programme d'un enfant dépend de celui de son parent
+      const base = a => a.lot.id + '/' + (a.dest?.nom || '') + '/' + (a.age >= 16) + (a.age >= 18);
+      for (const enfant of [false, true]) for (const a of agents.values()) {
+        if (guide.has(a) !== enfant) continue;
+        const g = guide.get(a), e = menes.get(a), cle = jourN + ':' + base(a) + (g ? '>' + g.id + g.cle : '') + (e ? '<' + e.map(b => b.id) : '');
+        if (cle !== a.cle) { a.cle = cle; programme(a, e, g); }
+        if (a.neuf || tout) { a.neuf = false; poserAgent(a); }
+      }
       dernierJour = S.day; vitresA = -1;
     }
 
     // Corps en formes simples, un maillage répété par partie du corps
     const MAXP = 1600, corps = {};
     const cyl = (r0, r1, h, y, n = 7) => new T.CylinderGeometry(r0, r1, h, n).translate(0, y, 0);
-    const pieces = { torse: cyl(0.25, 0.19, 0.62, 0.31, 8).scale(1, 1, 0.66), bassin: cyl(0.19, 0.17, 0.2, 0, 8).scale(1, 1, 0.75), jambe: cyl(0.095, 0.065, 0.82, -0.41, 6), bras: cyl(0.06, 0.048, 0.56, -0.28, 6), main: new T.SphereGeometry(0.06, 6, 4).translate(0, -0.6, 0), tete: new T.SphereGeometry(0.165, 10, 8).scale(1, 1.12, 1), cheveux: new T.SphereGeometry(0.185, 10, 6, 0, 6.2832, 0, 1.75).rotateX(-0.42), long: new T.SphereGeometry(0.17, 8, 6).scale(1, 1.5, 0.55), pied: new T.BoxGeometry(0.12, 0.09, 0.26).translate(0, -0.82, 0.05) };
+    const pieces = { torse: cyl(0.25, 0.19, 0.62, 0.31, 8).scale(1, 1, 0.66), bassin: cyl(0.19, 0.17, 0.2, 0, 8).scale(1, 1, 0.75), jambe: cyl(0.095, 0.065, 0.82, -0.41, 6), bras: cyl(0.06, 0.048, 0.56, -0.28, 6), main: new T.SphereGeometry(0.06, 6, 4).translate(0, -0.6, 0), tete: new T.SphereGeometry(0.165, 10, 8).scale(1, 1.12, 1), cheveux: new T.SphereGeometry(0.185, 10, 6, 0, 6.2832, 0, 1.75).rotateX(-0.42), long: new T.SphereGeometry(0.17, 8, 6).scale(1, 1.5, 0.55), pied: new T.BoxGeometry(0.12, 0.09, 0.26).translate(0, -0.82, 0.05), sac: new T.BoxGeometry(0.12, 0.34, 0.28).translate(0, -0.8, 0) };
     for (const [n, g] of Object.entries(pieces)) {
       const m = new T.InstancedMesh(g, new T.MeshLambertMaterial(), MAXP); m.instanceColor = new T.InstancedBufferAttribute(new Float32Array(MAXP * 3), 3);
-      m.instanceMatrix.setUsage(T.DynamicDrawUsage); m.instanceColor.setUsage(T.DynamicDrawUsage); m.frustumCulled = false; m.count = 0; m.castShadow = n !== 'main' && n !== 'pied'; scene.add(m); corps[n] = m;
+      m.instanceMatrix.setUsage(T.DynamicDrawUsage); m.instanceColor.setUsage(T.DynamicDrawUsage); m.frustumCulled = false; m.count = 0; m.castShadow = n !== 'main' && n !== 'pied' && n !== 'sac'; scene.add(m); corps[n] = m;
     }
     function piece(n, X, Y, Z, c, s, k, px, py, pz, a, couleur) { // position, cap, échelle, pivot, rotation avant-arrière
       const m = corps[n], i = m.count++; if (i >= MAXP) { m.count = MAXP; return; }
@@ -541,12 +691,12 @@ repete(new T.CylinderGeometry(0.33, 0.33, 0.24, 10).rotateZ(Math.PI / 2), new T.
     function habitants(dt) {
       for (const n in corps) corps[n].count = 0;
       for (const a of agents.values()) {
-        const v = voulu(a);
-        if (v !== a.but) partir(a, v);
+        const v = a.prog[etape(a)];
+        if (v.site !== a.but) partir(a, v); else if (v !== a.seg) { a.seg = v; if (a.etat === 'la') enPlace(a); }
         let bouge = 0, ox = 0, oz = 0;
         if (a.etat === 'marche') {
-          const q = a.pts[a.i]; avancer(a, a.vit * dt); bouge = a.vit;
-          const ecart = (a.o - 0.5) * 1.7; if (q.k === 'h') oz = ecart; else if (q.k === 'v') ox = ecart;
+          const q = a.pts[a.i]; avancer(a, a.vitSeg * dt); bouge = a.vitSeg;
+          if (q.k === 'h') oz = a.ecart; else if (q.k === 'v') ox = a.ecart;
         } else if (a.dehors) { // flâne dans la cour, sur le parvis ou au jardin
           if (a.cible) { const dx = a.cible.x - a.x, dz = a.cible.z - a.z, l = Math.hypot(dx, dz), d = 0.8 * dt; if (l <= d) { a.cible = null; a.pause = 5 + Math.random() * 16; } else { a.x += dx / l * d; a.z += dz / l * d; bouge = 0.8; } }
           else if ((a.pause -= dt) < 0) { enPlace(a); a.cible = point(a, a.but.zone); }
@@ -574,6 +724,7 @@ repete(new T.CylinderGeometry(0.33, 0.33, 0.24, 10).rotateZ(Math.PI / 2), new T.
         piece('pied', X, Y, Z, c, s, k, 0.095, 0.86, 0, pas, 0x2a2523); piece('pied', X, Y, Z, c, s, k, -0.095, 0.86, 0, -pas, 0x2a2523);
         piece('bras', X, Y, Z, c, s, k, 0.28, 1.47, 0, -pas * 0.8, a.haut); piece('bras', X, Y, Z, c, s, k, -0.28, 1.47, 0, pas * 0.8, a.haut);
         piece('main', X, Y, Z, c, s, k, 0.28, 1.47, 0, -pas * 0.8, a.peau); piece('main', X, Y, Z, c, s, k, -0.28, 1.47, 0, pas * 0.8, a.peau);
+        if (a.seg.sac && a.etat === 'marche') piece('sac', X, Y, Z, c, s, k, 0.3, 1.47, 0, -pas * 0.4, a.o < 0.5 ? 0xf2efe6 : 0x4c8a5b);
       }
     }
 
@@ -588,7 +739,7 @@ repete(new T.CylinderGeometry(0.33, 0.33, 0.24, 10).rotateZ(Math.PI / 2), new T.
     const cmd = { x: 0, y: 0, haut: 0, vite: false };                   // joystick ou clavier
     const vitesse = { x: 0, y: 0, z: 0 };
     const touches = new Set();
-    let choisi = null, suivi = null, W = 1, H = 1, temps = 0;
+    let choisi = null, suivi = null, W = 1, H = 1;
 
     const dans = (s, x, y, z, m) => x > s.x0 - m && x < s.x1 + m && z > s.z0 - m && z < s.z1 + m && y < s.y1 + m;
     function rayon(ox, oy, oz, dx, dy, dz, max) { // premier bâtiment touché
@@ -695,9 +846,9 @@ repete(new T.CylinderGeometry(0.33, 0.33, 0.24, 10).rotateZ(Math.PI / 2), new T.
       if (s) opts.surBatiment(batiment(s)); else opts.surVide?.();
     }
     function batiment(s) {
-      const ici = [], habitent = [];
-      for (const a of agents.values()) { if (a.lot === s) habitent.push(a.id); if (a.etat === 'la' && a.but === s) ici.push(a.id); }
-      return { type: s.type, nom: s.type === 'lieu' ? s.nom : E.QUARTIERS[s.q].nom, habitent, ici };
+      const ici = [], habitent = [], visites = [];
+      for (const a of agents.values()) { if (a.lot === s) habitent.push(a.id); if (a.etat === 'la' && a.but === s) { ici.push(a.id); if (a.lot !== s) visites.push(a.id); } }
+      return { type: s.type, nom: s.type === 'lieu' ? s.nom : E.QUARTIERS[s.q].nom, habitent, ici, visites };
     }
 
     // ---------- Étiquettes des lieux ----------
@@ -730,11 +881,13 @@ repete(new T.CylinderGeometry(0.33, 0.33, 0.24, 10).rotateZ(Math.PI / 2), new T.
       const avant = t; caler();
       const saut = ((t - avant) % hor.L + hor.L) % hor.L;
       if (brut > 3 && saut > 3) synchroniser(true);
+      else if (jourN !== jourVu) { jourVu = jourN; synchroniser(false); }
       else if (S.day !== dernierJour && (temps - dernierMaj > 1 || dernierMaj < 0)) { dernierMaj = temps; synchroniser(false); }
       habitants(brut > 3 ? 0.016 : Math.min(brut, 0.5));
       if (suivi != null) suivre(dt); else libre(dt);
       const h = hor.heure(t), d = cam.getWorldDirection(but3), av = suivi != null ? 0 : clamp(cam.position.y * 1.2, 25, 90), l = Math.hypot(d.x, d.z) || 1;
       lumiere(h, suivi != null ? orbite.f : { x: cam.position.x + d.x / l * av, z: cam.position.z + d.z / l * av }); fenetres(h);
+      circulation(dt); ambiance(); saison(S.day);
       ciel.position.copy(cam.position); etoiles.position.copy(cam.position);
       for (let i = 0; i < bouffees.count; i++) { const f = fumees[Math.floor(i / 6)], u = (temps * 0.05 + (i % 6) / 6 + (i >= 6 ? 0.08 : 0)) % 1, r = (1 + u * 4) * Math.min(1, (1 - u) * 3); poseM(bouffees, i, f[0] - u * 16, f[1] + u * 15, f[2] + u * 5, i, r, r, r); }
       bouffees.instanceMatrix.needsUpdate = true;
@@ -750,10 +903,10 @@ repete(new T.CylinderGeometry(0.33, 0.33, 0.24, 10).rotateZ(Math.PI / 2), new T.
       rendu.render(scene, cam);
       if (!occupe) surveiller(brut);
     }
-    let dernierMaj = -1;
+    let dernierMaj = -1, jourVu = -1;
     function caler() {
-      if (hor.synchro) { const j = Math.max(0, (Date.now() - def.startedAt) / 3600000 * def.ratio); t = (j - Math.floor(j)) * hor.L; }
-      else t = (((Date.now() - ancre) / 1000) % hor.L + hor.L) % hor.L;
+      if (hor.synchro) { const j = Math.max(0, (Date.now() - def.startedAt) / 3600000 * def.ratio); jourN = Math.floor(j); t = (j - jourN) * hor.L; }
+      else { const s = Math.max(0, (Date.now() - ancre) / 1000), n = Math.floor(s / hor.L); jourN = jourBase + n; t = s - n * hor.L; }
     }
 
     const ro = new ResizeObserver(taille); ro.observe(canvas); taille();
@@ -761,7 +914,7 @@ repete(new T.CylinderGeometry(0.33, 0.33, 0.24, 10).rotateZ(Math.PI / 2), new T.
     return {
       ville(s, d) { // affiche une timeline
         if (S === s) return; S = s; def = d; hor = horloge(d.ratio); agents = new Map(); foyers = new Map(); choisi = null; arreter();
-        if (!hor.synchro) ancre = Date.now() - hor.secondes(7.7) * 1000;
+        if (!hor.synchro) { ancre = Date.now() - hor.secondes(7.7) * 1000; jourBase = d.id.length + s.day; }
         caler(); synchroniser(true);
       },
       image, commandes: cmd,
@@ -781,19 +934,47 @@ repete(new T.CylinderGeometry(0.33, 0.33, 0.24, 10).rotateZ(Math.PI / 2), new T.
       },
       activite(id) {
         const a = agents.get(id); if (!a) return '';
-        if (a.etat === 'marche') { const s = longueur(a.x, a.z, a.pts.slice(a.i)) / a.vit; return (a.but.type === 'maison' ? 'Rentre chez soi' : 'En route vers : ' + a.but.nom) + (s > 50 ? ', encore ' + Math.round(s / 60 + 0.2) + ' min de marche' : ', presque sur place'); }
+        const g = a.seg, q = g.qui, lieu = a.but.nom;
+        if (a.etat === 'marche') {
+          const s = longueur(a.x, a.z, a.pts.slice(a.i)) / a.vitSeg;
+          return intitule(g, lieu) + (s > 50 ? ', encore ' + Math.round(s / 60 + 0.2) + ' min de marche' : ', presque sur place');
+        }
+        if (g.motif === 'visite') return 'En visite chez ' + q;
+        if (g.motif === 'courses') return 'Fait ses courses : ' + lieu;
+        if (g.motif === 'promenade') return 'Se promène au parc';
+        if (g.motif === 'accompagne') return 'Dépose ' + q + ' à l\'école';
+        if (g.motif === 'chercher') return 'Récupère ' + q + ' à l\'école';
         if (a.but.type === 'maison') return a.dehors ? 'Devant chez soi' : 'Chez soi, à l\'intérieur';
-        return 'Sur place : ' + a.but.nom + (a.dehors ? '' : ' (à l\'intérieur)');
+        return 'Sur place : ' + lieu + (a.dehors ? '' : ' (à l\'intérieur)');
+      },
+      journee(id) { // les étapes du jour montré, avec leur heure de départ
+        const a = agents.get(id); if (!a) return []; const n = etape(a);
+        return a.prog.slice(1).map((g, i) => ({ h: hor.heure(Math.min(g.t, hor.L - 1)), texte: intitule(g, g.site.nom), encours: i + 1 === n }));
       },
       heure: () => hor.heure(t),
       synchro: () => hor.synchro,
       journees: () => hor.synchro ? 1 : Math.max(1, Math.round(hor.L * def.ratio / 3600)),
       avancerHeure() { // passe au moment suivant : matin, midi, soir, nuit
         if (hor.synchro) return; const h = hor.heure(t), n = [7.4, 12.5, 17.2, 21.3].find(x => x > h + 0.2) ?? 7.4;
+        jourBase = jourN + (n < h ? 1 : 0);
         ancre = Date.now() - hor.secondes(n) * 1000; caler(); synchroniser(true);
       },
-      _debug: { get liste() { return [...agents.values()]; }, V, solides, lots, lieux, rendu, get t() { return t; }, get qualite() { return qualite; }, HZ, VX, PAS }
+      _debug: { voitures: roulantes, get liste() { return [...agents.values()]; }, V, solides, lots, lieux, rendu, get t() { return t; }, get qualite() { return qualite; }, HZ, VX, PAS }
     };
+  }
+
+  function intitule(g, lieu) {
+    const q = g.qui;
+    switch (g.motif) {
+      case 'visite': return 'Va voir ' + q;
+      case 'courses': return 'Va faire ses courses : ' + lieu;
+      case 'promenade': return 'Va se promener au parc';
+      case 'accompagne': return 'Emmène ' + q + ' à l\'école';
+      case 'chercher': return 'Va chercher ' + q + ' à l\'école';
+      case 'ecole': return 'Va en cours : ' + lieu + (q ? ', avec ' + q : '');
+      case 'travail': return 'Va au travail : ' + lieu;
+      default: return 'Rentre chez soi' + (q ? ' avec ' + q : g.sac ? ' avec ses courses' : '');
+    }
   }
 
   root.Ville3D = { monter };
