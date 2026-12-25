@@ -149,7 +149,7 @@ td .row{display:flex;gap:6px;flex-wrap:wrap}
     <h2>Comparer les timelines</h2>
     <p class="note">Axe horizontal en années simulées. Le bouton « Même ville, autre destin » lance une timeline qui part exactement de la même population : les écarts qui apparaissent ensuite viennent uniquement du hasard. En lançant plusieurs jumelles à des vitesses différentes, on peut aussi voir si les écarts liés à la vitesse dépassent ceux du simple hasard.</p>
     <div style="max-width:320px"><label for="metric">Indicateur</label><select id="metric">
-      <option value="pop">Population</option><option value="chomage">Taux de chômage</option><option value="gini">Inégalités de patrimoine (Gini)</option><option value="bonheur">Bien-être moyen</option><option value="age">Âge moyen</option><option value="aisee">Part de la classe aisée</option><option value="trad">Valeurs traditionnelles</option><option value="mobilite">Mobilité sociale</option><option value="liens">Connaissances par adulte</option>
+      <option value="pop">Population</option><option value="chomage">Taux de chômage</option><option value="gini">Inégalités de patrimoine (Gini)</option><option value="bonheur">Bien-être moyen</option><option value="age">Âge moyen</option><option value="aisee">Part de la classe aisée</option><option value="trad">Valeurs traditionnelles</option><option value="mobilite">Mobilité sociale</option><option value="liens">Connaissances par adulte</option><option value="sport">Sport chaque semaine</option><option value="culture">Sorties culturelles</option><option value="sansVoiture">Trajets au travail sans voiture</option><option value="ia">Usage de l'IA</option>
     </select></div>
     <svg id="cmp" height="300" role="img" aria-label="Comparaison des timelines"></svg>
   </div>
@@ -192,6 +192,10 @@ td .row{display:flex;gap:6px;flex-wrap:wrap}
       <p><b>Fréquence des canicules.</b> Comptée dans les relevés quotidiens de Nantes avec les seuils de Loire-Atlantique : 7 épisodes de 2006 à 2026, soit un tous les trois ans, de 3 à 9 jours. Quatre d'entre eux datent de la seule année 2026, et on n'en comptait que 3 de 1991 à 2020 : la moyenne reste incertaine, et le réchauffement à venir n'est pas simulé.</p>
       <p><b>Météo, nuit et week-end en 3D.</b> Le temps change les tenues, l'allure et les sorties : chacun garde, décale ou annule selon son âge, sa santé et sa personnalité. L'envie de sortir suit une étude sur la marche en ville : 32 % de moins par temps de pluie ou de neige, 14 % de plus par tranche de 5 °C. Le travail de nuit et du week-end est réglé sur les chiffres de l'INSEE. La répartition des orages et des brouillards par mois est une hypothèse.</p>
       <p><b>Décisions.</b> Les habitants font eux-mêmes leurs grands choix : avoir un enfant, choisir un·e partenaire ou rester seul·e, partir, choisir un emploi parmi plusieurs offres, acheter ou rester locataire, faire des études, rester au foyer, voter. Chacun note ses options en additionnant des raisons (sa situation, ses proches, l'état de la ville) et choisit avec une part de hasard (modèle logit, McFadden 1974). La fiche de chaque habitant montre ses grandes décisions et leurs raisons.</p>
+      <p><b>Sport et loisirs.</b> Tous les 5 ans environ, chacun reconsidère son sport et ses sorties culturelles selon son âge, son diplôme, sa santé, son caractère et les habitudes de ses proches. Le modèle vise 58 % de sportifs réguliers (Injep 2024) et 44 % de visiteurs de musées ou de monuments (ministère de la Culture). Le sport réduit le risque de décès de 20 % (Arem 2015), les sorties culturelles de 14 % (Fancourt 2019). On se fait aussi des amis au club ou en sortie.</p>
+      <p><b>Écologie.</b> Chacun choisit d'aller au travail en voiture, en bus, à vélo ou à pied, selon la distance, son milieu et son intérêt pour l'écologie (INSEE). Aller au travail à vélo va de pair avec une mortalité plus basse de 41 % (Celis-Morales 2017). À chaque élection, les habitants votent aussi pour ou contre des pistes cyclables, et chaque extension augmente le vélo de 7 % (Kraus et Koch 2021). L'empreinte carbone des fiches est une estimation : elle suit seulement le niveau de vie, de 1 à 3,8 (INSEE), et n'agit pas sur la suite.</p>
+      <p><b>Sciences et technologie.</b> À l'entrée dans le supérieur, chacun choisit ou non une filière scientifique : 13 % des diplômées et 40 % des diplômés en France (Sénat 2025), avec un salaire de départ un peu plus élevé. L'usage de l'IA part de 48 % (Baromètre du numérique) et gagne la ville par les proches et les nouvelles générations. Il ne change pas les salaires, car l'étude disponible n'y mesure aucun effet net (Humlum 2025).</p>
+      <p><b>Ce que ces études ne prouvent pas.</b> Les liens entre sport, vélo, sorties et longévité sont observés, pas démontrés : une partie peut venir d'autres différences entre les personnes. Plusieurs poids restent des hypothèses, listées dans la calibration.</p>
       <p><b>Une société qui se fait elle-même.</b> Seuls viennent de l'extérieur les récessions nationales (4 en 75 ans) et les épidémies (3 en 75 ans). Une récession frappe d'abord les entreprises qui vendent hors de la ville ; commerces et services dépendent, eux, des dépenses des habitants. Pour l'instant cette contagion reste presque nulle dans le modèle, alors qu'on attend 1,6 emploi local perdu par emploi industriel perdu (Moretti 2010) : les chômeurs retrouvent souvent un poste dans le commerce local et gardent une partie de leurs revenus. Tous les 5 ans, les habitants votent pour ou contre plus de bourses d'études, ce qui change l'accès aux études des générations suivantes.</p>
       <p><b>Calibrage.</b> Les probabilités ne sont plus fixées à la main : elles partent de statistiques publiques et d'études (INSEE, DEPP, Céreq, INED, méta-analyses en psychologie). Un script fait tourner des villes de test et ajuste les paramètres internes jusqu'à retrouver l'espérance de vie, la fécondité par âge, la vie en couple et les divorces observés en France.</p>
       <p><b>Mortalité.</b> Loi de Gompertz calée sur l'espérance de vie 2023 (80,0 ans pour les hommes, 85,7 pour les femmes), écart cadres-ouvriers de 5 et 3 ans, risque accru par l'isolement (Holt-Lunstad 2010) et modulé par la personnalité (Roberts 2007).</p>
@@ -568,6 +572,10 @@ function ficheHtml(S, p) {
     '<dt>Classe</dt><dd>' + E.CLASSES[p.cls] + (p.cls !== p.clsOrig ? ' (origine ' + E.CLASSES[p.clsOrig] + ')' : '') + '</dd>' +
     '<dt>Diplôme</dt><dd>' + (p.statut === 'enfant' ? 'scolarisé·e' : E.EDU[p.edu]) + '</dd>' +
     '<dt>Situation</dt><dd>' + esc(p.statut) + (p.statut === 'actif' ? (p.job ? ' · ' + esc(p.job) + ', ' + p.salaire.toLocaleString('fr-FR') + ' €/mois' : ' · au chômage') : '') + '</dd>' +
+    (p.statut !== 'enfant' && p.sport !== undefined ? '<dt>Études en sciences</dt><dd>' + (p.edu < 2 ? 'pas d\'études supérieures' : p.sciences ? 'oui' : 'non') + '</dd>' +
+      '<dt>Loisirs</dt><dd>' + ([p.sport ? 'sport chaque semaine' + (p.club ? ' (en club)' : '') : '', p.culture ? 'musées et spectacles' : ''].filter(Boolean).join(', ') || 'ni sport régulier ni sorties culturelles') + '</dd>' +
+      (p.alive ? (p.trajet ? '<dt>Trajet au travail</dt><dd>' + E.TRAJETS[p.trajet] + '</dd>' : '') + '<dt>Empreinte carbone</dt><dd>environ ' + Math.round(E.empreinte(S, p)) + ' tonnes par an</dd>' : '') +
+      '<dt>Utilise l\'IA</dt><dd>' + (p.ia ? 'oui' : 'non') + '</dd>' : '') +
     '<dt>Logement</dt><dd>' + (p.parts && p.parts.im > 0 ? 'Propriétaire' + (p.parts.dette > 0 ? ', rembourse ' + Math.round(p.parts.mens) + ' €/mois' : '') : p.loyer ? 'Locataire (loyer ≈ ' + p.loyer + ' €/mois)' : p.partner && S.byId.get(p.partner)?.parts?.im > 0 ? 'Chez son/sa conjoint·e' : '—') + '</dd>' +
     '<dt>Patrimoine</dt><dd>' + Math.round(p.wealth).toLocaleString('fr-FR') + ' €' + (p.parts && p.wealth > 0 ? '<br><span class="note">' + [['épargne', p.parts.ep], ['logement', p.parts.im], ['placements', p.parts.pl], ['biens professionnels', p.parts.pro], ['reste à rembourser', -(p.parts.dette || 0)]].filter(x => Math.abs(x[1]) >= 500).map(x => x[0] + ' ' + Math.round(x[1]).toLocaleString('fr-FR') + ' €').join(' · ') + '</span>' : '') + '</dd>' +
     '<dt>Couple</dt><dd>' + (p.partner ? (p.married ? 'marié·e à ' : 'en couple avec ') + personLink(S, p.partner) : 'seul·e') + '</dd>' +
@@ -629,7 +637,11 @@ const METRICS = {
   aisee: { l: 'Part de la classe aisée', f: v => Math.round(v * 100) + ' %' },
   trad: { l: 'Valeurs traditionnelles', f: v => Math.round(v * 100) + ' / 100' },
   mobilite: { l: 'Mobilité sociale (classe ≠ origine)', f: v => Math.round(v * 100) + ' %' },
-  liens: { l: 'Connaissances par adulte', f: v => v.toFixed(1).replace('.', ',') }
+  liens: { l: 'Connaissances par adulte', f: v => v.toFixed(1).replace('.', ',') },
+  sport: { l: 'Adultes qui font du sport chaque semaine', f: v => Math.round(v * 100) + ' %' },
+  culture: { l: 'Adultes qui sortent au musée ou au spectacle', f: v => Math.round(v * 100) + ' %' },
+  sansVoiture: { l: 'Trajets au travail sans voiture', f: v => Math.round(v * 100) + ' %' },
+  ia: { l: 'Adultes qui utilisent l\'IA', f: v => Math.round(v * 100) + ' %' }
 };
 function renderStats(s) {
   const st = s.S.stats, last = st[st.length - 1], prev = st[Math.max(0, st.length - 13)];
@@ -639,7 +651,7 @@ function renderStats(s) {
     const d = last[k] - prev[k];
     return '<div class="tile"><div class="v">' + METRICS[k].f(last[k]) + '</div><div class="l">' + METRICS[k].l + '</div><div class="c">' + (st.length > 12 ? (d >= 0 ? '+' : '−') + METRICS[k].f(Math.abs(d)) + ' sur un an' : 'moins d\'un an d\'histoire') + '</div></div>';
   }).join('') + '<div class="tile"><div class="v">' + t.naissances + ' / ' + t.deces + '</div><div class="l">Naissances / décès</div><div class="c">' + t.mariages + ' mariages, ' + t.separations + ' séparations</div></div>';
-  $('charts').innerHTML = ['pop', 'chomage', 'gini', 'bonheur', 'trad', 'mobilite'].map(k => '<div class="chart"><h3>' + METRICS[k].l + '</h3><svg data-k="' + k + '" height="150"></svg></div>').join('');
+  $('charts').innerHTML = ['pop', 'chomage', 'gini', 'bonheur', 'trad', 'mobilite', 'sport', 'culture', 'sansVoiture', 'ia'].map(k => '<div class="chart"><h3>' + METRICS[k].l + '</h3><svg data-k="' + k + '" height="150"></svg></div>').join('');
   for (const svg of $('charts').querySelectorAll('svg')) lineChart(svg, [{ c: dark() ? '#ff5cae' : '#d6127e', pts: st.map(x => [x.d / 365, x[svg.dataset.k]]) }], METRICS[svg.dataset.k].f);
 }
 

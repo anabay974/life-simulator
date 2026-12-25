@@ -83,6 +83,10 @@ function measure(nSims, years, burn) {
     const actifs = alive.filter(p => p.statut === 'actif');
     for (let e = 0; e < 4; e++) { const a = actifs.filter(p => p.edu === e); add('act' + e, a.length); add('cho' + e, a.filter(p => !p.job).length); }
     const H = households(E, S);
+    const ph = E.partHabitudes(S); for (const k in ph) { add('ho_' + k, ph[k][0]); add('hn_' + k, ph[k][1]); }
+    if (O.sciences) for (const x of ['F', 'M']) { add('so_' + x, O.sciences[x][0]); add('sn_' + x, O.sciences[x][1]); }
+    { const D = E.create({ id: 'ia' + i, seed: 1000 + i, fate: 7 + i, pop: 400 }), q = E.partHabitudes(D).ia; add('ia0', q[0]); add('ian', q[1]); }
+    add('crans', S.ctx.velo || 0);
     add('top10', top10(H.map(h => h.w))); add('gini', gini(H.map(h => h.w)));
     add('proprio', H.filter(h => h.own).length / H.length);
     add('accedants', H.filter(h => h.dette).length / Math.max(1, H.filter(h => h.own).length));
@@ -103,11 +107,13 @@ function round1(it, n) {
   res.divortialite = m.divorces / m.mariages;
   res.extraMort = m.hFinal / m.hBase;
   res.proprio = m.proprio / m.n;
+  const pr = k => m['ho_' + k] / m['hn_' + k];
+  res.hab = {}; for (const k of ['sport', 'sport18-24', 'sport25-39', 'sport40+', 'sportF', 'sportM', 'sportSup', 'sportPeu', 'culture', 'cultureSup', 'culturePeu', 'voiture', 'bus', 'velo', 'marche', 'ia']) res.hab[k] = pr(k);
   // Météo : parts des décès dues au froid et à la chaleur, surmortalité en canicule, rythme des saisons
   const saison = i => m['w_mois' + i] / m['w_pm' + i] / (m.w_h / m.w_n) - 1;
   res.meteo = { froid: m.w_froid / m.w_h, chaleur: m.w_chaleur / m.w_h, canicule: m.w_canicule / m.w_canBase, partCanicule: m.w_canicule / (m.w_canicule + m.w_chaleur), part75: m.w_chaleur75 / (m.w_canicule + m.w_chaleur), janvier: saison(0), aout: saison(7), charge: m.w_charge / m.w_n, sorties: m.w_sorties / m.w_n };
   res.m = m;
-  console.log('Tour', it, JSON.stringify({ icf: res.icf.toFixed(2), couple35: res.couple[35].toFixed(2), div: res.divortialite.toFixed(2), extra: res.extraMort.toFixed(2), proprio: res.proprio.toFixed(2), froid: res.meteo.froid.toFixed(4), chaleur: res.meteo.chaleur.toFixed(4), canicule: res.meteo.canicule.toFixed(3), janvier: res.meteo.janvier.toFixed(3), top10: (m.top10 / m.n).toFixed(2), pop: (m.pop / m.n).toFixed(0) }));
+  console.log('Tour', it, JSON.stringify({ icf: res.icf.toFixed(2), couple35: res.couple[35].toFixed(2), div: res.divortialite.toFixed(2), extra: res.extraMort.toFixed(2), proprio: res.proprio.toFixed(2), sport: res.hab.sport.toFixed(3), culture: res.hab.culture.toFixed(3), rapCult: (res.hab.cultureSup / res.hab.culturePeu).toFixed(2), velo: res.hab.velo.toFixed(3), marche: res.hab.marche.toFixed(3), bus: res.hab.bus.toFixed(3), ia: (m.ia0 / m.ian).toFixed(3), froid: res.meteo.froid.toFixed(4), chaleur: res.meteo.chaleur.toFixed(4), canicule: res.meteo.canicule.toFixed(3), janvier: res.meteo.janvier.toFixed(3), top10: (m.top10 / m.n).toFixed(2), pop: (m.pop / m.n).toFixed(0) }));
   return res;
 }
 
@@ -124,6 +130,15 @@ for (let it = 1; it <= NIT; it++) {
   A.rencontre = round(A.rencontre * Math.pow(CAL.couple.partEnCouple.F[35] / res.couple[35], 1.5 * damp), 3);
   A.separation = round(A.separation * Math.pow(CAL.couple.divortialite.valeur / res.divortialite, 0.7 * damp), 3);
   A.achat = round(A.achat * Math.pow(CAL.logement.partProprietaires.valeur / res.proprio, 1.5 * damp), 3);
+  const ia0 = res.m.ia0 / res.m.ian;
+  const Q = CAL.habitudes, q = res.hab, lg = x => Math.log(x / (1 - x)), H = A.habitudes;
+  H.sport = round(H.sport + (lg(Q.sport.taux.valeur) - lg(q.sport)) * damp, 3);
+  H.ia = round(H.ia + (lg(Q.ia.ensemble.valeur) - lg(ia0)) * damp, 3);
+  H.culture = round(H.culture + (lg(Q.culture.taux.valeur) - lg(q.culture)) * damp, 3);
+  H.cultureDiplome = round(H.cultureDiplome * Math.pow(Math.log(Q.culture.rapportDiplome.valeur) / Math.log(q.cultureSup / q.culturePeu), damp), 3);
+  // le vélo part de sa part actuelle, puis grandit avec les pistes votées : la cible est relevée d'autant
+  const pistes = k => k === 'velo' ? 1 + Q.trajet.parCran.valeur * res.m.crans / res.m.n : 1;
+  for (const k of ['velo', 'marche', 'bus']) H[k] = round(H[k] + (Math.log(pistes(k) * Q.trajet.parts[k] / Q.trajet.parts.voiture) - Math.log(q[k] / q.voiture)) * damp, 3);
   const W = CAL.meteo, w = res.meteo;
   A.meteo.froid = round(A.meteo.froid * Math.pow(W.partFroid.valeur / w.froid, damp), 3);
   A.meteo.chaleur = round(A.meteo.chaleur * Math.pow(W.partChaleurHorsCanicule.valeur / w.chaleur, damp), 3);
@@ -131,12 +146,13 @@ for (let it = 1; it <= NIT; it++) {
   A.meteo.hiver = round(A.meteo.hiver + (W.janvier.valeur - w.janvier) * damp, 3);
   A.meteo.charge = round(w.charge, 3); A.meteo.sorties = round(w.sorties, 3);
   corr.M = corr.F = res.extraMort; setMortality();
-  if (it > NIT - KEEP) hist.push(JSON.parse(JSON.stringify({ fecondite: A.fecondite, rencontre: A.rencontre, separation: A.separation, achat: A.achat, meteo: A.meteo })));
+  if (it > NIT - KEEP) hist.push(JSON.parse(JSON.stringify({ fecondite: A.fecondite, rencontre: A.rencontre, separation: A.separation, achat: A.achat, meteo: A.meteo, habitudes: A.habitudes })));
 }
 const avg = f => round(hist.reduce((s, h) => s + f(h), 0) / hist.length, 3);
 for (const g in A.fecondite) A.fecondite[g] = avg(h => h.fecondite[g]);
 A.rencontre = avg(h => h.rencontre); A.separation = avg(h => h.separation); A.achat = avg(h => h.achat);
 for (const k in A.meteo) A.meteo[k] = avg(h => h.meteo[k]);
+for (const k in A.habitudes) A.habitudes[k] = avg(h => h.habitudes[k]);
 res = round1('final', 24);
 
 // Contrôle : emplois locaux gagnés ou perdus quand les emplois des entreprises exportatrices varient (variations sur 3 ans)
@@ -169,6 +185,16 @@ const eSim = sex => { // espérance de vie du modèle (table du moment, facteurs
 row('Espérance de vie hommes', '80,0 ans', num(eSim('M'), 1) + ' ans', 'insee_ev_2023', true);
 row('Espérance de vie femmes', '85,7 ans', num(eSim('F'), 1) + ' ans', 'insee_ev_2023', true);
 row('Écart cadres-ouvriers (h / f)', '5 / 3 ans', '5 / 3 ans (par construction)', 'insee_ev_categorie', true);
+const hb = res.hab, HA = CAL.habitudes;
+row('Sport au moins une fois par semaine', '58 %', pct(hb.sport), 'injep_sport_2024', true);
+row('Sport à 18-24 / 25-39 / 40 ans et plus', '72 % / 63 % / 55 %', pct(hb['sport18-24']) + ' / ' + pct(hb['sport25-39']) + ' / ' + pct(hb['sport40+']), 'injep_sport_2024', false);
+row('Sport, femmes / hommes', '56 % / 60 %', pct(hb.sportF) + ' / ' + pct(hb.sportM), 'injep_sport_2024', false);
+row('Sport, sans le bac / bac et plus', '48 % / 68 %', pct(hb.sportPeu) + ' / ' + pct(hb.sportSup) + ' (jusqu\'au bac / supérieur)', 'injep_sport_2024', false);
+row('Musée, exposition ou monument dans l\'année', '44 %', pct(hb.culture), 'deps_2018', true);
+row('Rapport des visites, diplômés du supérieur / peu diplômés', '3,8', num(hb.cultureSup / hb.culturePeu, 1), 'deps_fiche', true);
+row('Trajet au travail : voiture / bus / vélo / à pied', '60 / 15 / 5 / 18 %', ['voiture', 'bus', 'velo', 'marche'].map(k => num(100 * hb[k], 0)).join(' / ') + ' % (après 65 ans, avec les pistes cyclables votées)', 'insee_trajets', true);
+row('Filière scientifique, étudiantes / étudiants', '13 % / 40 %', pct(m.so_F / m.sn_F) + ' / ' + pct(m.so_M / m.sn_M), 'senat_sciences', false);
+row('Adultes qui utilisent l\'IA au départ', '48 % (12 ans et plus)', pct(m.ia0 / m.ian), 'barometre_numerique', true);
 const W = CAL.meteo, mt = res.meteo;
 row('Part des décès due au froid', pct(W.partFroid.valeur), pct(mt.froid), 'masselot_2023', true);
 row('Part des décès due à la chaleur, hors canicule', pct(W.partChaleurHorsCanicule.valeur), pct(mt.chaleur), 'spf_chaleur_2024', true);
@@ -229,6 +255,10 @@ ${rows.join('\n')}
 - Personnalité : corrélations publiées converties en effet par écart-type (d de Cohen) ([Roberts et al. 2007](${S.roberts_2007.url})) : conscienciosité et extraversion protègent de la mortalité ; névrosisme et faible conscienciosité augmentent le risque de divorce.
 - Chômage par diplôme : risques mensuels d'entrée et de sortie du chômage dérivés des taux INSEE 2023 et d'une durée moyenne de chômage.
 - Salaires : médianes INSEE par diplôme, du début de carrière au niveau après environ 15 ans d'expérience.
+- Habitudes : tous les 5 ans environ, chaque adulte reconsidère sa pratique du sport, ses sorties culturelles et son trajet. Pèsent l'âge, le sexe, le diplôme, la santé, la personnalité ([Rhodes et Smith 2006](${S.rhodes_2006.url})) et les habitudes des proches ([Aral et Nicolaides 2017](${S.aral_2017.url})).
+- Risque de décès × 0,80 avec un sport régulier ([Arem et al. 2015](${S.arem_2015.url})), × 0,59 en allant au travail à vélo ([Celis-Morales et al. 2017](${S.celis_2017.url})), × 0,86 avec des sorties culturelles ([Fancourt et Steptoe 2019](${S.fancourt_2019.url})). Ces études observent des liens : une partie peut venir d'autres différences entre les personnes.
+- Pistes cyclables : votées aux élections ; chaque vote favorable augmente le vélo de 7 % ([Kraus et Koch 2021](${S.kraus_koch_2021.url})).
+- Sciences et technologie : filière choisie à l'entrée dans le supérieur, salaires de sortie du SIES ([masters 2018](${S.sies_masters.url})). L'usage de l'IA se transmet par génération et par les proches ; il ne change pas les salaires, faute d'effet mesuré ([Humlum et Vestergaard 2025](${S.humlum_2025.url})).
 - Météo : le temps de chaque jour (\`meteo.js\`, climat de Nantes) agit sur les décès selon l'âge, le sexe, la santé et l'entourage. Froid et chaleur : écart à une température idéale de 20,7 °C en moyenne sur la journée ([Masselot et al. 2023](${S.masselot_2023.url})). Pendant une canicule, l'effet de l'âge vient d'août 2003 ([INSERM](${S.inserm_2003.url})), et l'excès de risque est multiplié par 2,5 sans proches et par 2,48 en mauvaise santé ([Bouchama et al. 2007](${S.bouchama_2007.url})).
 - Canicules : 7 épisodes en 21 ans à Nantes (2006-2026), de 3 à 9 jours, comptés dans les relevés quotidiens de la station avec les seuils de Loire-Atlantique, 34 °C le jour et 20 °C la nuit ([NOAA, GHCN-Daily](${S.ghcn_nantes.url})). Cette fréquence reste constante : le réchauffement futur n'est pas simulé.
 - Rencontres dans le quartier : moins fréquentes par temps de pluie ou de neige (-32 % de sorties à pied), plus fréquentes quand il fait doux (+14 % par tranche de 5 °C) ([De Montigny et al.](${S.demontigny_2012.url})).

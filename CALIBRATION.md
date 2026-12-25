@@ -1,6 +1,6 @@
 # Calibration du simulateur
 
-Généré par `node calibrate.js` le 2026-12-24. Mesures finales sur 24 villes de 400 habitants, 40 ans simulés après 25 ans de mise en route.
+Généré par `node calibrate.js` le 2026-12-25. Mesures finales sur 24 villes de 400 habitants, 40 ans simulés après 25 ans de mise en route.
 
 - **calé** : le moteur a un paramètre interne ajusté automatiquement pour atteindre la cible.
 - **contrôle** : la valeur découle des règles du modèle ; l'écart avec la cible montre ce qui reste à améliorer.
@@ -8,43 +8,52 @@ Généré par `node calibrate.js` le 2026-12-24. Mesures finales sur 24 villes d
 | Indicateur | Réel (étude) | Simulé | Type | Source |
 |---|---|---|---|---|
 | Espérance de vie hommes | 80,0 ans | 80,1 ans | calé | [INSEE, Bilan démographique 2023, espérance de vie et mortalité](https://www.insee.fr/fr/statistiques/7746166) |
-| Espérance de vie femmes | 85,7 ans | 85,8 ans | calé | [INSEE, Bilan démographique 2023, espérance de vie et mortalité](https://www.insee.fr/fr/statistiques/7746166) |
+| Espérance de vie femmes | 85,7 ans | 85,7 ans | calé | [INSEE, Bilan démographique 2023, espérance de vie et mortalité](https://www.insee.fr/fr/statistiques/7746166) |
 | Écart cadres-ouvriers (h / f) | 5 / 3 ans | 5 / 3 ans (par construction) | calé | [INSEE, Tables de mortalité par catégorie sociale et par diplôme, 2020-2022](https://www.insee.fr/fr/statistiques/8208818) |
+| Sport au moins une fois par semaine | 58 % | 57,3 % | calé | [CREDOC et INJEP, Baromètre national des pratiques sportives 2024 (58 % de pratique régulière ; par âge, sexe, diplôme)](https://www.credoc.fr/download/pdf/Sou/Sou2025-5022.pdf) |
+| Sport à 18-24 / 25-39 / 40 ans et plus | 72 % / 63 % / 55 % | 73,8 % / 67,4 % / 52,3 % | contrôle | [CREDOC et INJEP, Baromètre national des pratiques sportives 2024 (58 % de pratique régulière ; par âge, sexe, diplôme)](https://www.credoc.fr/download/pdf/Sou/Sou2025-5022.pdf) |
+| Sport, femmes / hommes | 56 % / 60 % | 54,7 % / 60,1 % | contrôle | [CREDOC et INJEP, Baromètre national des pratiques sportives 2024 (58 % de pratique régulière ; par âge, sexe, diplôme)](https://www.credoc.fr/download/pdf/Sou/Sou2025-5022.pdf) |
+| Sport, sans le bac / bac et plus | 48 % / 68 % | 47,5 % / 64,8 % (jusqu'au bac / supérieur) | contrôle | [CREDOC et INJEP, Baromètre national des pratiques sportives 2024 (58 % de pratique régulière ; par âge, sexe, diplôme)](https://www.credoc.fr/download/pdf/Sou/Sou2025-5022.pdf) |
+| Musée, exposition ou monument dans l'année | 44 % | 42,8 % | calé | [Ministère de la Culture, Cinquante ans de pratiques culturelles en France (2018 : 44 % vont au musée, à une exposition ou dans un monument)](https://www.culture.gouv.fr/Media/medias-creation-rapide/CE-2020-2_Cinquante-ans-de-pratiques-culturelles-en-France.pdf) |
+| Rapport des visites, diplômés du supérieur / peu diplômés | 3,8 | 3,7 | calé | [Ministère de la Culture, chiffres clés 2022, pratiques culturelles (visites 3,8 fois plus fréquentes chez les diplômés du supérieur)](https://www.culture.gouv.fr/Media/medias-creation-rapide/Chiffres-cles-2022_DEPS_Pratiques-culturelles_Fiche.pdf) |
+| Trajet au travail : voiture / bus / vélo / à pied | 60 / 15 / 5 / 18 % | 59 / 15 / 7 / 19 % (après 65 ans, avec les pistes cyclables votées) | calé | [INSEE Première n°1835, aller travailler à vélo, à pied ou en voiture (trajets de 5 km ou moins)](https://www.insee.fr/fr/statistiques/5013868) |
+| Filière scientifique, étudiantes / étudiants | 13 % / 40 % | 14,3 % / 48,5 % | contrôle | [Sénat (2025), féminiser les sciences (13 % des diplômées et 40 % des diplômés en sciences et technologie)](https://www.senat.fr/rap/r25-009-1/r25-009-15.html) |
+| Adultes qui utilisent l'IA au départ | 48 % (12 ans et plus) | 48,0 % | calé | [Baromètre du numérique 2026 (CREDOC, Arcep), usage de l'IA en 2025 par âge](https://www.vie-publique.fr/files/rapport/pdf/301998.pdf) |
 | Part des décès due au froid | 6,0 % | 6,0 % | calé | [Masselot et al. (2023), Lancet Planetary Health, mortalité due au froid et à la chaleur dans 854 villes d'Europe (France : 5,96 % des décès pour le froid)](https://researchonline.lshtm.ac.uk/id/eprint/4669282/7/Masselot-etal-2023-Excess-mortality-attributed-to-heat.pdf) |
 | Part des décès due à la chaleur, hors canicule | 0,5 % | 0,5 % | calé | [Vie publique d'après Santé publique France, été 2024 (34 000 décès dus à la chaleur en 8 étés, dont 9 700 pendant les canicules)](https://www.vie-publique.fr/en-bref/297779-ete-2024-la-chaleur-provoque-plus-de-3-700-deces) |
-| Surmortalité pendant une canicule | 16,7 % | 17,1 % | calé | [CODES 06 d'après Santé publique France, bilan canicule 2022 (surmortalité de 16,7 % pendant les canicules, 17 000 passages aux urgences)](https://www.codes06.org/actualites/actualites-a-la-une/bilan-canicule-et-sante--un-ete-marque-par-des-phenomenes-climatiques-multiples-et-un-impact-sanitaire-important) |
-| Excès de décès en janvier | 14,6 % | 14,5 % | calé | [INSEE Focus n°209, Depuis plus d'un siècle, les décès sont les plus nombreux en hiver (2010-2019 : janvier +14,6 %, août -9,3 %)](https://www.insee.fr/fr/statistiques/4804802) |
+| Surmortalité pendant une canicule | 16,7 % | 16,9 % | calé | [CODES 06 d'après Santé publique France, bilan canicule 2022 (surmortalité de 16,7 % pendant les canicules, 17 000 passages aux urgences)](https://www.codes06.org/actualites/actualites-a-la-une/bilan-canicule-et-sante--un-ete-marque-par-des-phenomenes-climatiques-multiples-et-un-impact-sanitaire-important) |
+| Excès de décès en janvier | 14,6 % | 14,6 % | calé | [INSEE Focus n°209, Depuis plus d'un siècle, les décès sont les plus nombreux en hiver (2010-2019 : janvier +14,6 %, août -9,3 %)](https://www.insee.fr/fr/statistiques/4804802) |
 | Excès de décès en août | -9,3 % | -11,9 % | contrôle | [INSEE Focus n°209, Depuis plus d'un siècle, les décès sont les plus nombreux en hiver (2010-2019 : janvier +14,6 %, août -9,3 %)](https://www.insee.fr/fr/statistiques/4804802) |
-| Décès de chaleur survenus pendant une canicule | 28,5 % (France) | 13,9 % (climat de Nantes) | contrôle | [Vie publique d'après Santé publique France, été 2024 (34 000 décès dus à la chaleur en 8 étés, dont 9 700 pendant les canicules)](https://www.vie-publique.fr/en-bref/297779-ete-2024-la-chaleur-provoque-plus-de-3-700-deces) |
-| Décès de chaleur à 75 ans ou plus | 70 à 75 % | 82,5 % | contrôle | [Santé.fr d'après Santé publique France, décès dus à la chaleur 2014-2022 (les deux tiers ont 75 ans ou plus)](https://www.sante.fr/node/7024633) |
-| Fécondité 15-24 ans (naissances / 100 femmes) | 1,9 | 1,9 | calé | [INSEE Première n°2033, Bilan démographique 2024 (fécondité par âge)](https://insee.fr/fr/statistiques/8327319) |
-| Fécondité 25-29 ans (naissances / 100 femmes) | 8,8 | 9,1 | calé | [INSEE Première n°2033, Bilan démographique 2024 (fécondité par âge)](https://insee.fr/fr/statistiques/8327319) |
-| Fécondité 30-34 ans (naissances / 100 femmes) | 11,1 | 10,1 | calé | [INSEE Première n°2033, Bilan démographique 2024 (fécondité par âge)](https://insee.fr/fr/statistiques/8327319) |
-| Fécondité 35-39 ans (naissances / 100 femmes) | 6,7 | 7,0 | calé | [INSEE Première n°2033, Bilan démographique 2024 (fécondité par âge)](https://insee.fr/fr/statistiques/8327319) |
+| Décès de chaleur survenus pendant une canicule | 28,5 % (France) | 13,7 % (climat de Nantes) | contrôle | [Vie publique d'après Santé publique France, été 2024 (34 000 décès dus à la chaleur en 8 étés, dont 9 700 pendant les canicules)](https://www.vie-publique.fr/en-bref/297779-ete-2024-la-chaleur-provoque-plus-de-3-700-deces) |
+| Décès de chaleur à 75 ans ou plus | 70 à 75 % | 82,0 % | contrôle | [Santé.fr d'après Santé publique France, décès dus à la chaleur 2014-2022 (les deux tiers ont 75 ans ou plus)](https://www.sante.fr/node/7024633) |
+| Fécondité 15-24 ans (naissances / 100 femmes) | 1,9 | 1,8 | calé | [INSEE Première n°2033, Bilan démographique 2024 (fécondité par âge)](https://insee.fr/fr/statistiques/8327319) |
+| Fécondité 25-29 ans (naissances / 100 femmes) | 8,8 | 8,7 | calé | [INSEE Première n°2033, Bilan démographique 2024 (fécondité par âge)](https://insee.fr/fr/statistiques/8327319) |
+| Fécondité 30-34 ans (naissances / 100 femmes) | 11,1 | 11,5 | calé | [INSEE Première n°2033, Bilan démographique 2024 (fécondité par âge)](https://insee.fr/fr/statistiques/8327319) |
+| Fécondité 35-39 ans (naissances / 100 femmes) | 6,7 | 6,6 | calé | [INSEE Première n°2033, Bilan démographique 2024 (fécondité par âge)](https://insee.fr/fr/statistiques/8327319) |
 | Fécondité 40-50 ans (naissances / 100 femmes) | 1,0 | 0,9 | calé | [INSEE Première n°2033, Bilan démographique 2024 (fécondité par âge)](https://insee.fr/fr/statistiques/8327319) |
-| Indicateur conjoncturel de fécondité | 1,62 | 1,58 | contrôle | [INSEE Première n°2033, Bilan démographique 2024 (fécondité par âge)](https://insee.fr/fr/statistiques/8327319) |
-| Femmes en couple à 20 ans | 11,6 % | 13,8 % | contrôle | [INSEE Première, Vivre en couple selon l'âge (2019)](https://www.insee.fr/fr/statistiques/6799089) |
-| Femmes en couple à 35 ans | 72,5 % | 70,9 % | calé | [INSEE Première, Vivre en couple selon l'âge (2019)](https://www.insee.fr/fr/statistiques/6799089) |
-| Femmes en couple à 60 ans | 64,4 % | 67,9 % | contrôle | [INSEE Première, Vivre en couple selon l'âge (2019)](https://www.insee.fr/fr/statistiques/6799089) |
-| Femmes en couple à 80 ans | 40,3 % | 44,0 % | contrôle | [INSEE Première, Vivre en couple selon l'âge (2019)](https://www.insee.fr/fr/statistiques/6799089) |
-| Divorces pour 100 mariages | 44 | 46 | calé | [INSEE Première n°1599, Divorces en 2014](https://insee.fr/fr/statistiques/2121566) |
-| Âge moyen au mariage (f / h) | 37,5 / 39,8 ans | 45,0 / 44,8 ans | contrôle | [INSEE, Âge moyen des mariés selon le sexe (2025)](https://www.insee.fr/fr/statistiques/2381500) |
-| Couples formés dans l'entourage | 52 % | 55,2 % | contrôle | [Bozon et Rault, Population 2012, lieux de rencontre du premier conjoint (INED)](https://www.ined.fr/fichier/s_rubrique/177/publi_pdf1_population_fr_2012.3_lieux.de_rencontre_couple.fr.pdf) |
-| Couples de même classe (3 classes) | 38,5 % (5 groupes) | 55,6 % | contrôle | [INSEE, France portrait social 2023, homogamie sociale](https://www.insee.fr/fr/statistiques/7666901) |
-| Accès au supérieur, origine populaire | 39 % | 44,7 % | contrôle | [DEPP, L'état de l'École, Le niveau d'études selon le milieu social (2007)](https://cache.media.education.gouv.fr/file/etat19/78/9/11.Le_niveau_d_etudes_selon_le_milieu_social_129789.pdf) |
-| Accès au supérieur, origine moyenne | 61 % (déduit) | 64,1 % | contrôle | [INSEE, France portrait social 2018, diplômés du supérieur selon la profession du père (FQP 2014-2015)](https://insee.fr/fr/statistiques/fichier/3646143/FPORSOC18n5_F5.5.pdf) |
-| Accès au supérieur, origine aisée | 80 % (déduit) | 79,2 % | contrôle | [Céreq Bref n°452 (2024), Génération 2017, diplôme selon l'origine sociale](https://www.cereq.fr/sites/default/files/2024-11/C%C3%A9req%20Bref%20452.pdf) |
-| Bac+5, origine populaire / aisée | 11 % / 55 % | 13,5 % / 53,3 % | contrôle | [Céreq Bref n°452 (2024), Génération 2017, diplôme selon l'origine sociale](https://www.cereq.fr/sites/default/files/2024-11/C%C3%A9req%20Bref%20452.pdf) |
-| Chômage sans diplôme | 13,3 % | 13,0 % | contrôle | [INSEE, Inégalités face au chômage, enquête Emploi 2023](https://www.insee.fr/fr/statistiques/7767057) |
-| Chômage niveau bac | 8,5 % | 10,2 % | contrôle | [INSEE, Inégalités face au chômage, enquête Emploi 2023](https://www.insee.fr/fr/statistiques/7767057) |
-| Chômage supérieur court / long | 5,0 % / 3,7 % | 5,6 % / 4,6 % | contrôle | [INSEE, Inégalités face au chômage, enquête Emploi 2023](https://www.insee.fr/fr/statistiques/7767057) |
-| Emplois trouvés par relations | 24,7 % | 16,2 % | contrôle | [INSEE, Comment recherche-t-on un emploi ? (enquête Emploi 2016)](https://insee.fr/fr/statistiques/2901587) |
+| Indicateur conjoncturel de fécondité | 1,62 | 1,61 | contrôle | [INSEE Première n°2033, Bilan démographique 2024 (fécondité par âge)](https://insee.fr/fr/statistiques/8327319) |
+| Femmes en couple à 20 ans | 11,6 % | 14,9 % | contrôle | [INSEE Première, Vivre en couple selon l'âge (2019)](https://www.insee.fr/fr/statistiques/6799089) |
+| Femmes en couple à 35 ans | 72,5 % | 71,7 % | calé | [INSEE Première, Vivre en couple selon l'âge (2019)](https://www.insee.fr/fr/statistiques/6799089) |
+| Femmes en couple à 60 ans | 64,4 % | 66,7 % | contrôle | [INSEE Première, Vivre en couple selon l'âge (2019)](https://www.insee.fr/fr/statistiques/6799089) |
+| Femmes en couple à 80 ans | 40,3 % | 45,6 % | contrôle | [INSEE Première, Vivre en couple selon l'âge (2019)](https://www.insee.fr/fr/statistiques/6799089) |
+| Divorces pour 100 mariages | 44 | 44 | calé | [INSEE Première n°1599, Divorces en 2014](https://insee.fr/fr/statistiques/2121566) |
+| Âge moyen au mariage (f / h) | 37,5 / 39,8 ans | 45,2 / 44,7 ans | contrôle | [INSEE, Âge moyen des mariés selon le sexe (2025)](https://www.insee.fr/fr/statistiques/2381500) |
+| Couples formés dans l'entourage | 52 % | 55,9 % | contrôle | [Bozon et Rault, Population 2012, lieux de rencontre du premier conjoint (INED)](https://www.ined.fr/fichier/s_rubrique/177/publi_pdf1_population_fr_2012.3_lieux.de_rencontre_couple.fr.pdf) |
+| Couples de même classe (3 classes) | 38,5 % (5 groupes) | 56,8 % | contrôle | [INSEE, France portrait social 2023, homogamie sociale](https://www.insee.fr/fr/statistiques/7666901) |
+| Accès au supérieur, origine populaire | 39 % | 41,6 % | contrôle | [DEPP, L'état de l'École, Le niveau d'études selon le milieu social (2007)](https://cache.media.education.gouv.fr/file/etat19/78/9/11.Le_niveau_d_etudes_selon_le_milieu_social_129789.pdf) |
+| Accès au supérieur, origine moyenne | 61 % (déduit) | 62,9 % | contrôle | [INSEE, France portrait social 2018, diplômés du supérieur selon la profession du père (FQP 2014-2015)](https://insee.fr/fr/statistiques/fichier/3646143/FPORSOC18n5_F5.5.pdf) |
+| Accès au supérieur, origine aisée | 80 % (déduit) | 84,2 % | contrôle | [Céreq Bref n°452 (2024), Génération 2017, diplôme selon l'origine sociale](https://www.cereq.fr/sites/default/files/2024-11/C%C3%A9req%20Bref%20452.pdf) |
+| Bac+5, origine populaire / aisée | 11 % / 55 % | 11,6 % / 57,8 % | contrôle | [Céreq Bref n°452 (2024), Génération 2017, diplôme selon l'origine sociale](https://www.cereq.fr/sites/default/files/2024-11/C%C3%A9req%20Bref%20452.pdf) |
+| Chômage sans diplôme | 13,3 % | 12,3 % | contrôle | [INSEE, Inégalités face au chômage, enquête Emploi 2023](https://www.insee.fr/fr/statistiques/7767057) |
+| Chômage niveau bac | 8,5 % | 9,6 % | contrôle | [INSEE, Inégalités face au chômage, enquête Emploi 2023](https://www.insee.fr/fr/statistiques/7767057) |
+| Chômage supérieur court / long | 5,0 % / 3,7 % | 6,6 % / 5,1 % | contrôle | [INSEE, Inégalités face au chômage, enquête Emploi 2023](https://www.insee.fr/fr/statistiques/7767057) |
+| Emplois trouvés par relations | 24,7 % | 15,7 % | contrôle | [INSEE, Comment recherche-t-on un emploi ? (enquête Emploi 2016)](https://insee.fr/fr/statistiques/2901587) |
 | Gini du patrimoine des ménages | 0,637 | 0,59 | contrôle | [INSEE Focus, 10 % des ménages détiennent près de la moitié du patrimoine (2018)](https://www.insee.fr/fr/statistiques/4265758) |
-| Part du patrimoine des 10 % des ménages les plus dotés | 46 % | 41,0 % (46 % au départ) | contrôle | [INSEE Focus, 10 % des ménages détiennent près de la moitié du patrimoine (2018)](https://www.insee.fr/fr/statistiques/4265758) |
-| Ménages propriétaires de leur logement | 57,7 % | 58,8 % | calé | [SDES, Chiffres clés du logement : 57,7 % des ménages propriétaires de leur résidence principale (2021)](https://www.statistiques.developpement-durable.gouv.fr/edition-numerique/chiffres-cles-du-logement/7-proprietaires-occupants.php) |
-| Propriétaires qui remboursent un crédit | 34,7 % | 36,0 % | contrôle | [INSEE, Propriétaires – Locataires (2019) : 37,7 % propriétaires sans emprunt, 20,0 % accédants, 22,9 % locataires du privé, 17,0 % du parc social](https://www.insee.fr/fr/statistiques/4277733) |
-| Emplois locaux par emploi exportateur (multiplicateur local) | 1,6 (long terme, avec migrations) | -0,07 (sur 3 ans, sans migrations) | contrôle | [Moretti (2010), Local Multipliers, American Economic Review (chaque emploi industriel crée 1,6 emploi dans les services locaux de la même ville)](https://eml.berkeley.edu/~moretti/multipliers.pdf) |
-| Adultes dans une autre classe que leur origine | 65 % (6 groupes) | 46,8 % | contrôle | [INSEE Première n°2006 (2024), mobilité sociale, enquêtes Emploi 2019-2020](https://www.insee.fr/fr/statistiques/8229690) |
+| Part du patrimoine des 10 % des ménages les plus dotés | 46 % | 39,8 % (46 % au départ) | contrôle | [INSEE Focus, 10 % des ménages détiennent près de la moitié du patrimoine (2018)](https://www.insee.fr/fr/statistiques/4265758) |
+| Ménages propriétaires de leur logement | 57,7 % | 57,5 % | calé | [SDES, Chiffres clés du logement : 57,7 % des ménages propriétaires de leur résidence principale (2021)](https://www.statistiques.developpement-durable.gouv.fr/edition-numerique/chiffres-cles-du-logement/7-proprietaires-occupants.php) |
+| Propriétaires qui remboursent un crédit | 34,7 % | 36,7 % | contrôle | [INSEE, Propriétaires – Locataires (2019) : 37,7 % propriétaires sans emprunt, 20,0 % accédants, 22,9 % locataires du privé, 17,0 % du parc social](https://www.insee.fr/fr/statistiques/4277733) |
+| Emplois locaux par emploi exportateur (multiplicateur local) | 1,6 (long terme, avec migrations) | -0,09 (sur 3 ans, sans migrations) | contrôle | [Moretti (2010), Local Multipliers, American Economic Review (chaque emploi industriel crée 1,6 emploi dans les services locaux de la même ville)](https://eml.berkeley.edu/~moretti/multipliers.pdf) |
+| Adultes dans une autre classe que leur origine | 65 % (6 groupes) | 46,1 % | contrôle | [INSEE Première n°2006 (2024), mobilité sociale, enquêtes Emploi 2019-2020](https://www.insee.fr/fr/statistiques/8229690) |
 
 ## Effets tirés d'études et appliqués directement
 
@@ -59,6 +68,10 @@ Généré par `node calibrate.js` le 2026-12-24. Mesures finales sur 24 villes d
 - Personnalité : corrélations publiées converties en effet par écart-type (d de Cohen) ([Roberts et al. 2007](https://classdat.appstate.edu/COB/MGT/VillanPD/OB%20Fall%202021/Unit%201%20-%20Inference/Personality%20Articles/The%20Power%20of%20Personality%202007.pdf)) : conscienciosité et extraversion protègent de la mortalité ; névrosisme et faible conscienciosité augmentent le risque de divorce.
 - Chômage par diplôme : risques mensuels d'entrée et de sortie du chômage dérivés des taux INSEE 2023 et d'une durée moyenne de chômage.
 - Salaires : médianes INSEE par diplôme, du début de carrière au niveau après environ 15 ans d'expérience.
+- Habitudes : tous les 5 ans environ, chaque adulte reconsidère sa pratique du sport, ses sorties culturelles et son trajet. Pèsent l'âge, le sexe, le diplôme, la santé, la personnalité ([Rhodes et Smith 2006](https://pmc.ncbi.nlm.nih.gov/articles/PMC2577457)) et les habitudes des proches ([Aral et Nicolaides 2017](https://www.nature.com/articles/ncomms14753)).
+- Risque de décès × 0,80 avec un sport régulier ([Arem et al. 2015](https://pmc.ncbi.nlm.nih.gov/articles/PMC4451435)), × 0,59 en allant au travail à vélo ([Celis-Morales et al. 2017](https://www.gla.ac.uk/news/archiveofnews/2017/may/headline_522765_en.html)), × 0,86 avec des sorties culturelles ([Fancourt et Steptoe 2019](https://pmc.ncbi.nlm.nih.gov/articles/PMC7190042)). Ces études observent des liens : une partie peut venir d'autres différences entre les personnes.
+- Pistes cyclables : votées aux élections ; chaque vote favorable augmente le vélo de 7 % ([Kraus et Koch 2021](https://arxiv.org/abs/2008.05883)).
+- Sciences et technologie : filière choisie à l'entrée dans le supérieur, salaires de sortie du SIES ([masters 2018](https://www.enseignementsup-recherche.gouv.fr/sites/default/files/2021-12/nf-sies-2021-29-15589.pdf)). L'usage de l'IA se transmet par génération et par les proches ; il ne change pas les salaires, faute d'effet mesuré ([Humlum et Vestergaard 2025](https://bfi.uchicago.edu/working-papers/large-language-models-small-labor-market-effects)).
 - Météo : le temps de chaque jour (`meteo.js`, climat de Nantes) agit sur les décès selon l'âge, le sexe, la santé et l'entourage. Froid et chaleur : écart à une température idéale de 20,7 °C en moyenne sur la journée ([Masselot et al. 2023](https://researchonline.lshtm.ac.uk/id/eprint/4669282/7/Masselot-etal-2023-Excess-mortality-attributed-to-heat.pdf)). Pendant une canicule, l'effet de l'âge vient d'août 2003 ([INSERM](https://www.inserm.fr/wp-content/uploads/2017-11/inserm-rapportthematique-surmortalitecaniculeaout2003-rapportfinal.pdf)), et l'excès de risque est multiplié par 2,5 sans proches et par 2,48 en mauvaise santé ([Bouchama et al. 2007](https://pubmed.ncbi.nlm.nih.gov/17698676/)).
 - Canicules : 7 épisodes en 21 ans à Nantes (2006-2026), de 3 à 9 jours, comptés dans les relevés quotidiens de la station avec les seuils de Loire-Atlantique, 34 °C le jour et 20 °C la nuit ([NOAA, GHCN-Daily](https://noaa-ghcn-pds.s3.amazonaws.com/csv/by_station/FRM00007222.csv)). Cette fréquence reste constante : le réchauffement futur n'est pas simulé.
 - Rencontres dans le quartier : moins fréquentes par temps de pluie ou de neige (-32 % de sorties à pied), plus fréquentes quand il fait doux (+14 % par tranche de 5 °C) ([De Montigny et al.](https://www.mcgill.ca/channels/news/walk-or-not-walk-question-175296)).
@@ -136,10 +149,37 @@ Généré par `node calibrate.js` le 2026-12-24. Mesures finales sur 24 villes d
 - [Bouchama et al. (2007), Archives of Internal Medicine, facteurs de risque de décès pendant les vagues de chaleur (méta-analyse)](https://pubmed.ncbi.nlm.nih.gov/17698676/)
 - [INSEE Focus n°209, Depuis plus d'un siècle, les décès sont les plus nombreux en hiver (2010-2019 : janvier +14,6 %, août -9,3 %)](https://www.insee.fr/fr/statistiques/4804802)
 - [De Montigny, Ling et Zacharias, effet de la météo sur la marche en ville](https://www.mcgill.ca/channels/news/walk-or-not-walk-question-175296)
+- [CREDOC et INJEP, Baromètre national des pratiques sportives 2024 (58 % de pratique régulière ; par âge, sexe, diplôme)](https://www.credoc.fr/download/pdf/Sou/Sou2025-5022.pdf)
+- [Arem et al. (2015), JAMA Internal Medicine, activité physique de loisir et mortalité, 661 137 adultes](https://pmc.ncbi.nlm.nih.gov/articles/PMC4451435)
+- [Rhodes et Smith (2006), personnalité et activité physique, méta-analyse](https://pmc.ncbi.nlm.nih.gov/articles/PMC2577457)
+- [Aral et Nicolaides (2017), Nature Communications, contagion de l'exercice physique entre amis](https://www.nature.com/articles/ncomms14753)
+- [Ministère de la Culture, Cinquante ans de pratiques culturelles en France (2018 : 44 % vont au musée, à une exposition ou dans un monument)](https://www.culture.gouv.fr/Media/medias-creation-rapide/CE-2020-2_Cinquante-ans-de-pratiques-culturelles-en-France.pdf)
+- [Ministère de la Culture, chiffres clés 2022, pratiques culturelles (visites 3,8 fois plus fréquentes chez les diplômés du supérieur)](https://www.culture.gouv.fr/Media/medias-creation-rapide/Chiffres-cles-2022_DEPS_Pratiques-culturelles_Fiche.pdf)
+- [Fancourt et Steptoe (2019), BMJ, sorties culturelles et mortalité, 14 ans de suivi](https://pmc.ncbi.nlm.nih.gov/articles/PMC7190042)
+- [INSEE Première n°1835, aller travailler à vélo, à pied ou en voiture (trajets de 5 km ou moins)](https://www.insee.fr/fr/statistiques/5013868)
+- [Celis-Morales et al. (2017), BMJ, aller au travail à vélo et mortalité (-41 %), université de Glasgow](https://www.gla.ac.uk/news/archiveofnews/2017/may/headline_522765_en.html)
+- [Kraus et Koch (2021), pistes cyclables provisoires et pratique du vélo dans les villes d'Europe](https://arxiv.org/abs/2008.05883)
+- [INSEE Première n°2113 (2026), préoccupation et pratiques environnementales](https://www.insee.fr/fr/statistiques/fichier/9013289/IP2113.pdf)
+- [Soutter, Bates et Mõttus (2020), personnalité et écologie, méta-analyse (résumé de la British Psychological Society)](https://bps.org.uk/research-digest/here-are-personality-traits-most-strongly-associated-being-environmentally)
+- [Vie publique d'après l'INSEE, empreinte carbone des ménages selon leur niveau de vie (rapport de 1 à 3,8)](https://www.vie-publique.fr/en-bref/291764-consommation-et-empreinte-carbone-des-differences-selon-les-menages)
+- [Baromètre du numérique 2026 (CREDOC, Arcep), usage de l'IA en 2025 par âge](https://www.vie-publique.fr/files/rapport/pdf/301998.pdf)
+- [Humlum et Vestergaard (2025), Large Language Models, Small Labor Market Effects](https://bfi.uchicago.edu/working-papers/large-language-models-small-labor-market-effects)
+- [Sénat (2025), féminiser les sciences (13 % des diplômées et 40 % des diplômés en sciences et technologie)](https://www.senat.fr/rap/r25-009-1/r25-009-15.html)
+- [SIES, insertion des diplômés de master 2018, salaire net médian par domaine](https://www.enseignementsup-recherche.gouv.fr/sites/default/files/2021-12/nf-sies-2021-29-15589.pdf)
 - [INSEE Première n°1294, Comptes de la Nation 2009 (reculs du PIB : 1975 -1,0 %, 1993 -0,9 %, 2009 -2,6 %)](https://www.insee.fr/fr/statistiques/1281253)
 
 ## Paramètres encore non sourcés
 
+- `habitudes.reexamen` : chaque habitude est reconsidérée en moyenne tous les 5 ans
+- `habitudes.culture.curiosite` : corrélation entre curiosité et sorties culturelles
+- `habitudes.rencontres` : part des rencontres hors travail faites au club ou en sortie, pour ceux qui en ont
+- `habitudes.trajet.kmParCarte` : largeur de la ville en kilomètres
+- `habitudes.ecologie.curiosite` : lien établi (Soutter 2020, curiosité au premier rang), valeur approchée
+- `habitudes.ecologie.trajet` : poids de l'intérêt pour l'écologie dans le choix de se passer de voiture
+- `habitudes.ecologie.vote` : poids des raisons de voter pour des aménagements cyclables
+- `habitudes.sciences.curiosite` : poids de la curiosité dans le choix d'une filière scientifique
+- `habitudes.sciences.parent` : un parent scientifique augmente la note de la filière
+- `habitudes.ia.generation` : l'usage suit l'année de naissance : les générations gardent leur aisance en vieillissant
 - `fecondite.liensValeursSouhait` : corrélation entre valeurs traditionnelles et nombre d'enfants souhaité ; le sens est établi, pas la valeur
 - `fecondite.auDelaDuSouhait` : quand le couple a déjà les enfants souhaités, les naissances (non prévues) tombent à 15 % du rythme habituel
 - `histoire.recessionProfondeur` : baisse de la demande adressée aux entreprises qui vendent hors de la ville pendant une récession nationale

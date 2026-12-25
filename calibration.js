@@ -69,6 +69,23 @@
     bouchama_2007: { titre: 'Bouchama et al. (2007), Archives of Internal Medicine, facteurs de risque de décès pendant les vagues de chaleur (méta-analyse)', url: 'https://pubmed.ncbi.nlm.nih.gov/17698676/' },
     insee_deces_hiver: { titre: 'INSEE Focus n°209, Depuis plus d\'un siècle, les décès sont les plus nombreux en hiver (2010-2019 : janvier +14,6 %, août -9,3 %)', url: 'https://www.insee.fr/fr/statistiques/4804802' },
     demontigny_2012: { titre: 'De Montigny, Ling et Zacharias, effet de la météo sur la marche en ville', url: 'https://www.mcgill.ca/channels/news/walk-or-not-walk-question-175296' },
+    injep_sport_2024: { titre: 'CREDOC et INJEP, Baromètre national des pratiques sportives 2024 (58 % de pratique régulière ; par âge, sexe, diplôme)', url: 'https://www.credoc.fr/download/pdf/Sou/Sou2025-5022.pdf' },
+    arem_2015: { titre: 'Arem et al. (2015), JAMA Internal Medicine, activité physique de loisir et mortalité, 661 137 adultes', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC4451435' },
+    rhodes_2006: { titre: 'Rhodes et Smith (2006), personnalité et activité physique, méta-analyse', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC2577457' },
+    aral_2017: { titre: 'Aral et Nicolaides (2017), Nature Communications, contagion de l\'exercice physique entre amis', url: 'https://www.nature.com/articles/ncomms14753' },
+    deps_2018: { titre: 'Ministère de la Culture, Cinquante ans de pratiques culturelles en France (2018 : 44 % vont au musée, à une exposition ou dans un monument)', url: 'https://www.culture.gouv.fr/Media/medias-creation-rapide/CE-2020-2_Cinquante-ans-de-pratiques-culturelles-en-France.pdf' },
+    deps_fiche: { titre: 'Ministère de la Culture, chiffres clés 2022, pratiques culturelles (visites 3,8 fois plus fréquentes chez les diplômés du supérieur)', url: 'https://www.culture.gouv.fr/Media/medias-creation-rapide/Chiffres-cles-2022_DEPS_Pratiques-culturelles_Fiche.pdf' },
+    fancourt_2019: { titre: 'Fancourt et Steptoe (2019), BMJ, sorties culturelles et mortalité, 14 ans de suivi', url: 'https://pmc.ncbi.nlm.nih.gov/articles/PMC7190042' },
+    insee_trajets: { titre: 'INSEE Première n°1835, aller travailler à vélo, à pied ou en voiture (trajets de 5 km ou moins)', url: 'https://www.insee.fr/fr/statistiques/5013868' },
+    celis_2017: { titre: 'Celis-Morales et al. (2017), BMJ, aller au travail à vélo et mortalité (-41 %), université de Glasgow', url: 'https://www.gla.ac.uk/news/archiveofnews/2017/may/headline_522765_en.html' },
+    kraus_koch_2021: { titre: 'Kraus et Koch (2021), pistes cyclables provisoires et pratique du vélo dans les villes d\'Europe', url: 'https://arxiv.org/abs/2008.05883' },
+    insee_environnement: { titre: 'INSEE Première n°2113 (2026), préoccupation et pratiques environnementales', url: 'https://www.insee.fr/fr/statistiques/fichier/9013289/IP2113.pdf' },
+    soutter_2020: { titre: 'Soutter, Bates et Mõttus (2020), personnalité et écologie, méta-analyse (résumé de la British Psychological Society)', url: 'https://bps.org.uk/research-digest/here-are-personality-traits-most-strongly-associated-being-environmentally' },
+    insee_empreinte: { titre: 'Vie publique d\'après l\'INSEE, empreinte carbone des ménages selon leur niveau de vie (rapport de 1 à 3,8)', url: 'https://www.vie-publique.fr/en-bref/291764-consommation-et-empreinte-carbone-des-differences-selon-les-menages' },
+    barometre_numerique: { titre: 'Baromètre du numérique 2026 (CREDOC, Arcep), usage de l\'IA en 2025 par âge', url: 'https://www.vie-publique.fr/files/rapport/pdf/301998.pdf' },
+    humlum_2025: { titre: 'Humlum et Vestergaard (2025), Large Language Models, Small Labor Market Effects', url: 'https://bfi.uchicago.edu/working-papers/large-language-models-small-labor-market-effects' },
+    senat_sciences: { titre: 'Sénat (2025), féminiser les sciences (13 % des diplômées et 40 % des diplômés en sciences et technologie)', url: 'https://www.senat.fr/rap/r25-009-1/r25-009-15.html' },
+    sies_masters: { titre: 'SIES, insertion des diplômés de master 2018, salaire net médian par domaine', url: 'https://www.enseignementsup-recherche.gouv.fr/sites/default/files/2021-12/nf-sies-2021-29-15589.pdf' },
     insee_recession_2009: { titre: 'INSEE Première n°1294, Comptes de la Nation 2009 (reculs du PIB : 1975 -1,0 %, 1993 -0,9 %, 2009 -2,6 %)', url: 'https://www.insee.fr/fr/statistiques/1281253' }
   };
 
@@ -115,6 +132,49 @@
       urgences: { parDeces: 17000 / 7000, part75: 0.51, src: 'codes06_2022', src2: 'spf_chaleur_2022' },
       // Sorties dans le quartier : -32 % les jours de pluie ou de neige, +14 % par tranche de 5 °C
       sorties: { pluie: 0.68, par5deg: 1.14, src: 'demontigny_2012' }
+    },
+
+    // Sport, loisirs, écologie, sciences et technologie : habitudes que chacun choisit et réexamine de temps en temps
+    habitudes: {
+      reexamen: { valeur: 5, statut: 'hypothese', note: 'chaque habitude est reconsidérée en moyenne tous les 5 ans' },
+      sport: {
+        taux: { valeur: 0.58, src: 'injep_sport_2024' },
+        parAge: { '18-24': 0.72, '25-39': 0.63, '40+': 0.55, src: 'injep_sport_2024' }, femmes: 0.56, hommes: 0.60, avantBac: 0.48, bacEtPlus: 0.68, src: 'injep_sport_2024',
+        personnalite: { extra: 0.23, cons: 0.20, nevr: -0.11, src: 'rhodes_2006' },
+        mortalite: { valeur: 0.80, src: 'arem_2015', note: 'risque relatif du premier niveau d\'activité (moins de 7,5 MET-h par semaine) : choix prudent' },
+        club: { valeur: 0.26, src: 'injep_sport_2024' }
+      },
+      // Part de l'activité des proches qui se transmet : 3 km de plus pour 10 km courus par les amis
+      influenceProches: { valeur: 0.3, src: 'aral_2017', note: 'mesurée sur la course à pied ; étendue aux autres habitudes par hypothèse' },
+      culture: {
+        taux: { valeur: 0.44, src: 'deps_2018' },
+        rapportDiplome: { valeur: 3.8, src: 'deps_fiche' },
+        curiosite: { valeur: 0.3, statut: 'hypothese', note: 'corrélation entre curiosité et sorties culturelles' },
+        mortalite: { valeur: 0.86, src: 'fancourt_2019', note: 'risque relatif des sorties peu fréquentes (une ou deux fois par an) : choix prudent' }
+      },
+      rencontres: { valeur: 0.5, statut: 'hypothese', note: 'part des rencontres hors travail faites au club ou en sortie, pour ceux qui en ont' },
+      trajet: {
+        parts: { marche: 0.177, velo: 0.050, voiture: 0.603, bus: 0.147 }, src: 'insee_trajets',
+        cadres: { marche: 0.176, velo: 0.083, voiture: 0.493, bus: 0.221 }, ouvriers: { marche: 0.142, velo: 0.051, voiture: 0.658, bus: 0.113 },
+        femmes: { marche: 0.198, velo: 0.039, voiture: 0.582, bus: 0.172 }, hommes: { marche: 0.154, velo: 0.063, voiture: 0.627, bus: 0.120 },
+        marcheParKm: { valeur: -0.78, src: 'insee_trajets', note: 'déduit des parts jusqu\'à 2 km et de 2 à 5 km' },
+        kmParCarte: { valeur: 4, statut: 'hypothese', note: 'largeur de la ville en kilomètres' },
+        mortaliteVelo: { valeur: 0.59, src: 'celis_2017' },
+        parCran: { valeur: 0.006 * 11.5, src: 'kraus_koch_2021', note: '+0,6 % de vélo par km de piste, 11,5 km par ville en moyenne' }
+      },
+      ecologie: {
+        curiosite: { valeur: 0.2, statut: 'hypothese', note: 'lien établi (Soutter 2020, curiosité au premier rang), valeur approchée' },
+        diplome: { sup: 0.18, peu: 0.05, src: 'insee_environnement' }, age: { jeunes: 0.12, vieux: 0.06, src: 'insee_environnement' },
+        trajet: { valeur: 0.3, statut: 'hypothese', note: 'poids de l\'intérêt pour l\'écologie dans le choix de se passer de voiture' },
+        vote: { ecologie: 1, cycliste: 0.7, voiture: -0.5, statut: 'hypothese', note: 'poids des raisons de voter pour des aménagements cyclables' },
+        empreinte: { moyenne: 9.2, rapport: 3.8, src: 'insee_empreinte' }
+      },
+      sciences: { femmes: 0.13, hommes: 0.40, src: 'senat_sciences', curiosite: { valeur: 0.3, statut: 'hypothese', note: 'poids de la curiosité dans le choix d\'une filière scientifique' },
+        parent: { valeur: 0.5, statut: 'hypothese', note: 'un parent scientifique augmente la note de la filière' },
+        salaire: { sciences: 2160, autres: 1980, src: 'sies_masters', note: 'autres : moyenne des trois autres domaines (2 200, 1 800 et 1 750 €), pondérée par hypothèse à 45, 40 et 15 %' } },
+      ia: { parAge: { points: [[18, 0.85], [25, 0.73], [40, 0.48], [60, 0.33], [70, 0.15]], src: 'barometre_numerique' }, superieur: { valeur: 0.65, src: 'barometre_numerique' }, ensemble: { valeur: 0.48, src: 'barometre_numerique' },
+        salaire: { valeur: 0, src: 'humlum_2025', note: 'aucun effet sur le salaire ni les heures dans l\'étude' },
+        generation: { valeur: 1, statut: 'hypothese', note: 'l\'usage suit l\'année de naissance : les générations gardent leur aisance en vieillissant' } }
     },
 
     fecondite: {
@@ -260,7 +320,7 @@
     },
 
     // Paramètres internes réglés par calibrate.js (ne pas modifier à la main)
-    ajuste: {"meteo":{"froid":0.181,"chaleur":0.0274,"canicule":0.00823,"hiver":0.109,"charge":0.269,"sorties":0.913},"gompertzA":{"M":0.00003213,"F":0.00001996},"classeMult":{"M":[1.24,1,0.807],"F":[1.14,1,0.879]},"fecondite":{"15-24":0.129,"25-29":0.222,"30-34":0.33,"35-39":0.27,"40-50":0.0469},"rencontre":0.00816,"achat":0.0191,"sigmaPatrimoine":0.788,"separation":0.00185}
+    ajuste: {"habitudes":{"sport":0.353,"culture":-0.992,"cultureDiplome":1.27,"velo":-0.15,"marche":0.0415,"bus":0.0478,"ia":-0.479},"meteo":{"froid":0.181,"chaleur":0.0274,"canicule":0.00911,"hiver":0.108,"charge":0.27,"sorties":0.913},"gompertzA":{"M":0.00003953,"F":0.00002456},"classeMult":{"M":[1.24,1,0.807],"F":[1.14,1,0.879]},"fecondite":{"15-24":0.123,"25-29":0.213,"30-34":0.331,"35-39":0.268,"40-50":0.046},"rencontre":0.00864,"achat":0.0204,"sigmaPatrimoine":0.803,"separation":0.00199}
   };
 
   root.CAL = CAL;

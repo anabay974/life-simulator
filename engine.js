@@ -209,15 +209,117 @@
   // Rang dans la distribution des niveaux de vie de la ville (mise à jour chaque année), puis taux d'épargne
   function tauxEpargne(S, nv) {
     if (!S.nvSorted) S.nvSorted = S.people.filter(x => x.alive && x.statut !== 'enfant').map(x => niveauDeVie(S, x)).sort((a, b) => a - b);
-    const arr = S.nvSorted; let lo = 0, hi = arr.length;
-    while (lo < hi) { const m = (lo + hi) >> 1; if (arr[m] < nv) lo = m + 1; else hi = m; }
-    const rank = arr.length ? lo / arr.length : 0.5, T = CAL.budget.tauxEpargne;
+    const rank = rangDe(S, nv), T = CAL.budget.tauxEpargne;
     return T.premierQuintile + (T.dernierQuintile - T.premierQuintile) * clamp((rank - 0.1) / 0.8, 0, 1);
+  }
+  function rangDe(S, nv) {
+    const arr = S.nvSorted || []; let lo = 0, hi = arr.length;
+    while (lo < hi) { const m = (lo + hi) >> 1; if (arr[m] < nv) lo = m + 1; else hi = m; }
+    return arr.length ? lo / arr.length : 0.5;
   }
 
   const healthCap = age => Math.max(0.2, 1 - age / 140);
   // Risque annuel de décès (Gompertz) par sexe et classe
   const hazard = (sex, cls, age) => A.gompertzA[sex] * Math.exp(CAL.mortalite.gompertzB.valeur * age) * A.classeMult[sex][cls];
+
+  // ===== Habitudes : sport, sorties culturelles, trajets, IA =====
+  const HB = CAL.habitudes, dLogit = (a, b) => logit(a) - logit(b);
+  // Intérêt pour l'écologie, en écart à la moyenne : diplôme et âge (INSEE 2026), curiosité (Soutter 2020)
+  function ecolo(S, p) {
+    const E = HB.ecologie, age = ageOf(S, p);
+    return dLogit(E.diplome.sup, E.diplome.peu) * ((p.edu >= 2 ? 1 : 0) - 0.4) + dLogit(E.age.jeunes, E.age.vieux) * (age < 35 ? 0.5 : age >= 65 ? -0.5 : 0) + CAL.rToD(E.curiosite.valeur) * zOf(p.ouv);
+  }
+  // Influence des proches : écart entre la part de proches qui ont l'habitude et la part observée dans toute la ville.
+  // Un effet de 0,3 en probabilité vaut environ 1,2 sur l'échelle des notes (logit).
+  function proches(ties, quoi, moyenne) {
+    const adultes = ties.filter(q => q.statut !== 'enfant');
+    if (adultes.length < 2) return 0;
+    return 4 * HB.influenceProches.valeur * (adultes.filter(q => q[quoi]).length / adultes.length - moyenne);
+  }
+  const entourage = (plus, moins, x) => [x < 0 ? moins : plus, x];
+  function raisonsSport(S, p, ties) {
+    const H = HB.sport, age = ageOf(S, p), P = H.personnalite, t = CAL.rToD;
+    return [[null, A.habitudes.sport],
+      ['âge', logit(age < 25 ? H.parAge['18-24'] : age < 40 ? H.parAge['25-39'] : H.parAge['40+']) - logit(H.taux.valeur)],
+      ['temps et habitudes selon le sexe', dLogit(H.hommes, H.femmes) * (p.sex === 'M' ? 0.5 : -0.5)],
+      ['niveau d\'études', dLogit(H.bacEtPlus, H.avantBac) * (p.edu >= 2 ? 0.5 : -0.5)],
+      ['tempérament', t(P.extra) * zOf(p.extra) + t(P.cons) * zOf(p.cons) + t(P.nevr) * zOf(p.nevr)],
+      ['mauvaise santé', p.health < 0.4 ? -1 : 0],
+      entourage('proches sportifs', 'peu de proches sportifs', proches(ties, 'sport', H.taux.valeur))];
+  }
+  function raisonsCulture(S, p, ties) {
+    return [[null, A.habitudes.culture], ['niveau d\'études', A.habitudes.cultureDiplome * (p.edu - 1.3)],
+      ['curiosité', CAL.rToD(HB.culture.curiosite.valeur) * zOf(p.ouv)], entourage('proches qui sortent', 'proches qui sortent peu', proches(ties, 'culture', HB.culture.taux.valeur))];
+  }
+  function raisonsIA(S, p, ties) {
+    const I = HB.ia, naissance = -p.birth / Y; // âge à la fondation de la ville : effet de génération
+    return [['génération', A.habitudes.ia + logit(palier(I.parAge.points, naissance, 1))], ['niveau d\'études', dLogit(I.superieur.valeur, I.ensemble.valeur) * (p.edu >= 2 ? 1 : -0.6)],
+      entourage('proches qui s\'en servent', 'proches qui s\'en servent peu', proches(ties, 'ia', S.partIA ?? I.ensemble.valeur))];
+  }
+  const HABITUDES = {
+    sport: { raisons: raisonsSport, oui: 'Se met à faire du sport chaque semaine', non: 'Arrête le sport régulier' },
+    culture: { raisons: raisonsCulture, oui: 'Prend goût aux musées, expositions et spectacles', non: 'Ne fait plus de sorties culturelles' },
+    ia: { raisons: raisonsIA, oui: 'Commence à utiliser l\'intelligence artificielle', non: null }
+  };
+  function choisirHabitude(S, p, quoi, ties, log) {
+    if (quoi === 'ia' && p.ia && log) return; // une fois adoptée, la technologie reste
+    const H = HABITUDES[quoi], terms = H.raisons(S, p, ties).filter(t => t[1]), avant = !!p[quoi];
+    let pr;
+    if (quoi === 'ia') { // chacun a sa réticence, fixe : il adopte l'outil quand ses raisons la dépassent
+      p.reticence ??= S.r();
+      const q = sig(terms.reduce((s, t) => s + t[1], 0)); pr = q > p.reticence ? q : 0;
+    } else pr = decide(S, terms);
+    p[quoi] = !!pr;
+    if (quoi === 'sport') p.club = pr ? (avant && p.club !== undefined ? p.club : S.r() < HB.sport.club.valeur) : false;
+    if (!log || avant === p[quoi]) return;
+    const contre = terms.map(t => [t[0], -t[1]]);
+    ev(S, p, (pr ? H.oui : H.non) + '.');
+    remember(S, p, pr ? H.oui : H.non, pr ? terms : contre, pr || 1 - sig(terms.reduce((s, t) => s + t[1], 0)));
+  }
+  // Trajet vers le travail : à pied, à vélo, en bus ou en voiture
+  const TRAJETS = { voiture: 'en voiture', bus: 'en bus', velo: 'à vélo', marche: 'à pied' };
+  function kmTravail(p) { const l = p.job && placeOf(p.job); return l && l.x != null ? Math.hypot(l.x - p.home.x, l.y - p.home.y) * HB.trajet.kmParCarte.valeur : 0; }
+  function choisirTrajet(S, p, log) {
+    if (!p.job) { p.trajet = null; return; }
+    const T = HB.trajet, km = kmTravail(p), eco = HB.ecologie.trajet.valeur * ecolo(S, p), avant = p.trajet;
+    const rap = (a, b, m) => ln(a[m] / b[m]) - ln(a.voiture / b.voiture);
+    const opts = [{ m: 'voiture', terms: [['confort de la voiture', 0]] }];
+    for (const m of ['bus', 'velo', 'marche']) {
+      const t = [['habitudes de la ville', A.habitudes[m] + ln(T.parts[m] / T.parts.voiture)], ['écologie', eco],
+        ['milieu social', p.cls === 1 ? 0 : rap(p.cls === 2 ? T.cadres : T.ouvriers, T.parts, m)], ['habitudes selon le sexe', rap(p.sex === 'F' ? T.femmes : T.hommes, T.parts, m)]];
+      if (m === 'marche') t.push([km < 1.5 ? 'travail tout près' : 'travail trop loin', T.marcheParKm.valeur * (km - 1.5)]);
+      if (m === 'velo' && S.ctx.velo) t.push(['pistes cyclables', ln(1 + T.parCran.valeur * S.ctx.velo)]);
+      opts.push({ m, terms: t });
+    }
+    const c = choose(S, opts); p.trajet = c.m;
+    if (log && avant && avant !== c.m) { ev(S, p, 'Va désormais au travail ' + TRAJETS[c.m] + '.'); if (c.m !== 'voiture') remember(S, p, 'Choisit d\'aller au travail ' + TRAJETS[c.m], c.terms, c.prob); }
+  }
+  // Filière d'études supérieures : sciences et technologie ou autre domaine
+  function choisirFiliere(S, p, log) {
+    const F = HB.sciences, par = p.parents.map(id => S.byId.get(id)).find(q => q && q.sciences);
+    const t = [[p.sex === 'F' ? 'filières encore peu ouvertes aux femmes' : 'orientation fréquente chez les hommes', logit(p.sex === 'F' ? F.femmes : F.hommes)], ['curiosité', F.curiosite.valeur * zOf(p.ouv)]];
+    if (par) t.push(['parent scientifique', F.parent.valeur]);
+    const pr = decide(S, t); p.sciences = !!pr;
+    if (S.obs && log) { const O = S.obs.sciences || (S.obs.sciences = { F: [0, 0], M: [0, 0] }); O[p.sex][0] += pr ? 1 : 0; O[p.sex][1]++; }
+    if (pr && log) { ev(S, p, 'S\'oriente vers les sciences et la technologie.'); remember(S, p, 'Choisit une filière scientifique', t, pr); }
+  }
+  // Empreinte carbone estimée (tonnes par an) : 3,8 fois plus entre les plus modestes et les plus aisés (INSEE)
+  function empreinte(S, p) {
+    const E = HB.ecologie.empreinte, moy = (E.rapport - 1) / Math.log(E.rapport);
+    return E.moyenne * Math.pow(E.rapport, clamp((rangDe(S, niveauDeVie(S, p)) - 0.05) / 0.9, 0, 1)) / moy;
+  }
+  // Mesures par groupe, pour comparer aux enquêtes
+  function partHabitudes(S) {
+    const o = {}, add = (k, v) => { const c = o[k] || (o[k] = [0, 0]); c[0] += v ? 1 : 0; c[1]++; };
+    for (const p of S.people) {
+      if (!p.alive || p.statut === 'enfant') continue;
+      const a = ageOf(S, p), g = a < 25 ? '18-24' : a < 40 ? '25-39' : '40+';
+      add('sport', p.sport); add('sport' + g, p.sport); add('sport' + p.sex, p.sport); add(p.edu >= 2 ? 'sportSup' : 'sportPeu', p.sport);
+      add('culture', p.culture); add(p.edu >= 2 ? 'cultureSup' : 'culturePeu', p.culture); add('ia', p.ia);
+      if (p.job) for (const m in TRAJETS) add(m, p.trajet === m);
+    }
+    return o;
+  }
 
   // ===== Météo =====
   // Temps du mois écoulé, jour par jour (le même que dans la vue 3D), résumé en charges de froid et de chaleur
@@ -320,6 +422,8 @@
     }
     // Quelques liens de départ entre voisins et collègues
     for (let i = 0; i < 4; i++) socialize(S, true);
+    // Habitudes de départ : deux passages, le second tient compte de celles des proches
+    for (let i = 0; i < 2; i++) for (const p of S.people) if (p.statut !== 'enfant') { const t = i ? tieList(S, p) : []; for (const k in HABITUDES) choisirHabitude(S, p, k, t, false); if (i) choisirTrajet(S, p, false); }
     for (const p of S.people) p.log = [];
 
     // 2) Tout ce qui suit dépend du destin de la timeline
@@ -374,6 +478,7 @@
   function initAdult(S, p) {
     const r = S.r, age = ageOf(S, p);
     p.edu = eduDraw(S, p, 0);
+    if (p.edu >= 2) choisirFiliere(S, p, false);
     // Patrimoine initial : médiane INSEE ≈ 163 000 € par ménage, soit ≈ 80 000 € par adulte, très dispersé
     p.wealth = Math.round([20000, 80000, 300000][p.cls] * Math.exp(norm(S) * A.sigmaPatrimoine) * Math.min(1.5, 0.3 + age / 50));
     p.exp = Math.max(0, age - 20);
@@ -407,9 +512,11 @@
   // Salaire médian net INSEE selon le diplôme, du début de carrière (1-4 ans) au niveau d'ensemble (après ~15 ans)
   function salaryFor(S, p) {
     const SA = CAL.salaires, e = p.edu, k = Math.min(1, (p.exp || 0) / 15);
-    return (SA.debut[e] + (SA.ensemble[e] - SA.debut[e]) * k) * (0.85 + p.amb * 0.3);
+    return (SA.debut[e] + (SA.ensemble[e] - SA.debut[e]) * k) * (0.85 + p.amb * 0.3) * (e < 2 ? 1 : p.sciences ? SAL_SCI : SAL_AUTRE);
   }
 
+  // Écart de salaire des filières scientifiques (SIES), sans changer la moyenne des diplômés (environ 25 % de scientifiques)
+  const SAL_MOY = 0.25 * HB.sciences.salaire.sciences + 0.75 * HB.sciences.salaire.autres, SAL_SCI = HB.sciences.salaire.sciences / SAL_MOY, SAL_AUTRE = HB.sciences.salaire.autres / SAL_MOY;
   const placeOf = nom => LIEUX.find(l => l.nom === nom) || { edu: 0, secteur: 'public' };
   // Tension d'un secteur : emplois que ses clients font vivre, rapportés aux emplois occupés (> 1 : il embauche ; < 1 : il licencie)
   const demandOf = (S, nom) => (S.ctx.tension || {})[placeOf(nom).secteur] ?? 1;
@@ -437,6 +544,7 @@
     p.job = c.o.place;
     p.salaire = c.sal;
     via = c.o.via;
+    if (!silent) choisirTrajet(S, p, true);
     if (S.obs && !silent) { S.obs.hires = (S.obs.hires || 0) + 1; if (via) S.obs.hiresVia = (S.obs.hiresVia || 0) + 1; }
     if (!silent) {
       ev(S, p, 'Embauche à ' + p.job + ' (' + p.salaire + ' €/mois)' + (via ? ', grâce à ' + nameOf(via) : '') + (opts.length > 1 ? ', parmi ' + opts.length + ' offres' : '') + '.');
@@ -481,6 +589,9 @@
     return null;
   }
 
+  // Club de sport ou sorties : les lieux de loisirs où l'on croise d'autres habitués
+  const loisirOf = (S, p) => p.club && p.culture ? (S.day / M + p.id) % 2 ? 'club' : 'sorties' : p.club ? 'club' : p.culture ? 'sorties' : null;
+
   // Les gens se croisent au travail, à l'école, dans le quartier ; les liens s'usent s'ils ne sont pas entretenus
   function socialize(S, init) {
     const r = S.r, venues = new Map(), quartier = 1 - 0.3 * (S.temps && !init ? S.temps.sorties / A.meteo.sorties : 1);
@@ -489,13 +600,16 @@
     for (const p of alive) {
       const v = venueOf(S, p); if (v) add(v, p);
       if (ageOf(S, p) >= 12) add('quartier' + districtOf(p.home), p);
+      if (p.club) add('club', p);
+      if (p.culture) add('sorties', p);
     }
     for (const p of alive) {
       if (ageOf(S, p) < 4) continue;
       const tries = (init ? 1 : 0) + (r() < 0.25 + 0.6 * p.extra ? 1 : 0);
       for (let i = 0; i < tries; i++) {
         // le quartier compte pour 30 % des rencontres, davantage par beau temps, moins sous la pluie et dans le froid
-        const v = r() < quartier ? venueOf(S, p) : 'quartier' + districtOf(p.home);
+        const travail = r() < quartier, lo = loisirOf(S, p);
+        const v = travail ? venueOf(S, p) || lo : lo && r() < HB.rencontres.valeur ? lo : 'quartier' + districtOf(p.home);
         const pool = v && venues.get(v);
         if (!pool || pool.length < 2) continue;
         const q = pool[Math.floor(r() * pool.length)];
@@ -611,7 +725,7 @@
     else if (C.localBas && dl > 0.98) { C.localBas = false; hist(S, 'Les dépenses des habitants repartent : le commerce local se redresse.'); }
     if (C.epidemie > 0) { if (!--C.epidemie) hist(S, 'L\'épidémie recule.'); }
     else if (r() < CAL.histoire.epidemieMajeureParAn.valeur) { C.epidemie = 1; hist(S, 'Une épidémie touche la ville.'); }
-    if (Math.floor(S.day / Y) % CAL.decisions.electionTousLesAns.valeur === 0) election(S);
+    if (Math.floor(S.day / Y) % CAL.decisions.electionTousLesAns.valeur === 0) { election(S); voteVelo(S); }
   }
   // Élections : chaque adulte vote pour ou contre davantage de bourses d'études, selon ses valeurs et ses intérêts
   function election(S) {
@@ -632,6 +746,23 @@
     if (part > 0.5 && C.eduBoost < 2 * E - 1e-9) { C.eduBoost += E; hist(S, 'Élections : ' + pc + ' des électeurs votent pour plus de bourses d\'études, qui sont augmentées.'); }
     else if (part < 0.5 && C.eduBoost > -2 * E + 1e-9) { C.eduBoost -= E; hist(S, 'Élections : seulement ' + pc + ' pour les bourses d\'études, qui sont réduites.'); }
     else hist(S, 'Élections : ' + pc + ' pour plus de bourses d\'études ; rien ne change.');
+  }
+
+  // Au même scrutin, les habitants se prononcent sur des aménagements cyclables
+  function voteVelo(S) {
+    const V = HB.ecologie.vote, C = S.ctx; let oui = 0, n = 0;
+    if (C.velo >= 5) return; // réseau complet
+    for (const p of S.people) {
+      if (!p.alive || ageOf(S, p) < 18) continue;
+      const terms = [['écologie', V.ecologie * ecolo(S, p)]];
+      if (p.trajet === 'velo' || p.trajet === 'marche') terms.push(['se déplace à vélo ou à pied', V.cycliste]);
+      if (p.trajet === 'voiture') terms.push(['tient à la voiture', V.voiture]);
+      n++; if (decide(S, terms)) oui++;
+    }
+    if (!n) return;
+    const pc = Math.round(100 * oui / n) + ' %', c = C.velo || 0;
+    if (oui / n > 0.5) { C.velo = c + 1; hist(S, 'Vote sur les pistes cyclables : ' + pc + ' pour. La ville en construit' + (c === 4 ? ', le réseau est complet.' : '.')); }
+    else hist(S, 'Vote sur les pistes cyclables : ' + pc + ' pour. Le projet est rejeté.');
   }
 
   function monthPerson(S, p, n) {
@@ -664,6 +795,10 @@
     let h = age < 1 ? MO.mortaliteInfantile.valeur : hazard(p.sex, p.cls, age);
     h *= Math.exp(2 * (healthCap(age) - p.health));
     if (age >= 18) h *= (ties.length < 2 ? MO.isolementOR.valeur : 1) * rEffect(MO.personnalite.cons, p.cons) * rEffect(MO.personnalite.extra, p.extra) * rEffect(MO.personnalite.nevr, p.nevr);
+    // Sport régulier (Arem 2015), vélo quotidien (Celis-Morales 2017), sorties culturelles (Fancourt 2019)
+    if (p.sport) h *= HB.sport.mortalite.valeur;
+    if (p.trajet === 'velo') h *= HB.trajet.mortaliteVelo.valeur;
+    if (p.culture) h *= HB.culture.mortalite.valeur;
     if (C.epidemie) h *= 1 + MO.epidemieSurmortalite.valeur;
     // Saison et météo : le froid, la chaleur et les canicules ajoutent un risque ; le niveau moyen reste calé sur l'espérance de vie
     const hs = h * (1 + A.meteo.hiver * T.saison), rm = risqueMeteo(T, p, age, ties.length < 2);
@@ -689,7 +824,7 @@
       const educated = ties.length ? ties.filter(q => q.edu >= 2).length / ties.length : 0;
       p.edu = eduDraw(S, p, 1.0 * (educated - 0.3), true);
       if (S.obs) { const O = S.obs.edu || (S.obs.edu = [[0, 0, 0, 0], [0, 0, 0, 0], [0, 0, 0, 0]]); O[p.clsOrig][p.edu]++; }
-      if (p.edu >= 2) { p.statut = 'étudiant'; ev(S, p, 'Obtient le bac et entre dans le supérieur.'); }
+      if (p.edu >= 2) { p.statut = 'étudiant'; ev(S, p, 'Obtient le bac et entre dans le supérieur.'); choisirFiliere(S, p, true); }
       else { p.statut = 'actif'; ev(S, p, p.edu ? 'Obtient un diplôme du secondaire et cherche un emploi.' : 'Quitte l\'école sans diplôme.'); }
     }
     if (p.statut === 'étudiant' && age >= (p.edu === 3 ? 23 : 21)) {
@@ -823,6 +958,16 @@
       }
     }
 
+    // --- Habitudes : chacun réexamine de temps en temps son sport, ses sorties, ses trajets et ses outils ---
+    if (p.statut !== 'enfant') {
+      if (p.sport === undefined) { for (const k in HABITUDES) choisirHabitude(S, p, k, ties, true); }
+      else {
+        const pr = 1 / (12 * HB.reexamen.valeur);
+        for (const k in HABITUDES) if (r() < (k === 'ia' ? 1 / 12 : pr)) choisirHabitude(S, p, k, ties, true);
+        if (p.job ? !p.trajet || r() < pr : p.trajet) choisirTrajet(S, p, true);
+      }
+    }
+
     // --- Départ du foyer parental ---
     if (age >= 19 && age < 32 && !p.partner && p.parents.length && p.statut !== 'enfant') {
       const par = S.byId.get(p.parents[0]);
@@ -920,7 +1065,9 @@
     const actifs = alive.filter(p => p.statut === 'actif');
     const cls = [0, 0, 0]; for (const p of adults) cls[p.cls]++;
     const avg = (arr, f) => arr.length ? arr.reduce((s, p) => s + f(p), 0) / arr.length : 0;
+    const act = adults.filter(p => p.job); S.partIA = avg(adults, p => p.ia ? 1 : 0);
     S.stats.push({
+      sport: avg(adults, p => p.sport ? 1 : 0), culture: avg(adults, p => p.culture ? 1 : 0), ia: S.partIA, sansVoiture: avg(act, p => p.trajet && p.trajet !== 'voiture' ? 1 : 0),
       d: S.day, pop: alive.length,
       chomage: actifs.length ? actifs.filter(p => !p.job).length / actifs.length : 0,
       gini: gini(adults.map(p => p.wealth)),
@@ -936,5 +1083,5 @@
     S.month = { naissances: 0, deces: 0, conso: 0 };
   }
 
-  root.Societe = { create, step, ageOf, nameOf, tieList, hazard, CAL, CLASSES, EDU, TRAITS, QUARTIERS, LIEUX, Y, M };
+  root.Societe = { create, step, ageOf, nameOf, tieList, hazard, empreinte, partHabitudes, TRAJETS, CAL, CLASSES, EDU, TRAITS, QUARTIERS, LIEUX, Y, M };
 })(typeof window !== 'undefined' ? window : globalThis);
