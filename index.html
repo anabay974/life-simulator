@@ -196,7 +196,8 @@ td .row{display:flex;gap:6px;flex-wrap:wrap}
       <p><b>Écologie.</b> Chacun choisit d'aller au travail en voiture, en bus, à vélo ou à pied, selon la distance, son milieu et son intérêt pour l'écologie (INSEE). Aller au travail à vélo va de pair avec une mortalité plus basse de 41 % (Celis-Morales 2017). À chaque élection, les habitants votent aussi pour ou contre des pistes cyclables, et chaque extension augmente le vélo de 7 % (Kraus et Koch 2021). L'empreinte carbone des fiches est une estimation : elle suit seulement le niveau de vie, de 1 à 3,8 (INSEE), et n'agit pas sur la suite.</p>
       <p><b>Sciences et technologie.</b> À l'entrée dans le supérieur, chacun choisit ou non une filière scientifique : 13 % des diplômées et 40 % des diplômés en France (Sénat 2025), avec un salaire de départ un peu plus élevé. L'usage de l'IA part de 48 % (Baromètre du numérique) et gagne la ville par les proches et les nouvelles générations. Il ne change pas les salaires, car l'étude disponible n'y mesure aucun effet net (Humlum 2025).</p>
       <p><b>Ce que ces études ne prouvent pas.</b> Les liens entre sport, vélo, sorties et longévité sont observés, pas démontrés : une partie peut venir d'autres différences entre les personnes. Plusieurs poids restent des hypothèses, listées dans la calibration.</p>
-      <p><b>Une société qui se fait elle-même.</b> Seuls viennent de l'extérieur les récessions nationales (4 en 75 ans) et les épidémies (3 en 75 ans). Une récession frappe d'abord les entreprises qui vendent hors de la ville ; commerces et services dépendent, eux, des dépenses des habitants. Pour l'instant cette contagion reste presque nulle dans le modèle, alors qu'on attend 1,6 emploi local perdu par emploi industriel perdu (Moretti 2010) : les chômeurs retrouvent souvent un poste dans le commerce local et gardent une partie de leurs revenus. Tous les 5 ans, les habitants votent pour ou contre plus de bourses d'études, ce qui change l'accès aux études des générations suivantes.</p>
+      <p><b>Migrations.</b> Avec 1,6 enfant par femme, une ville fermée s'éteint en quatre à cinq siècles. Les habitants peuvent donc partir (études, emploi, retraite, envie de changer), au rythme mesuré par l'INSEE à chaque âge, et leur ménage les suit. D'autres ménages choisissent de venir selon l'emploi, l'ambiance et les logements libres, et d'anciens habitants reviennent. Une ville qui se vide attire davantage par habitant, si bien qu'elle se repeuple, comme les villes d'Europe après la peste noire, en un à deux siècles (Jedwab, Johnson et Koyama). Même déserte, elle peut renaître. La taille habituelle de la ville, celle de sa fondation, est une hypothèse.</p>
+      <p><b>Une société qui se fait elle-même.</b> Seuls viennent de l'extérieur les nouveaux arrivants, les récessions nationales (4 en 75 ans) et les épidémies (3 en 75 ans). Une récession frappe d'abord les entreprises qui vendent hors de la ville ; commerces et services dépendent, eux, des dépenses des habitants. Pour l'instant cette contagion reste presque nulle dans le modèle, alors qu'on attend 1,6 emploi local perdu par emploi industriel perdu (Moretti 2010) : les chômeurs retrouvent souvent un poste dans le commerce local et gardent une partie de leurs revenus. Tous les 5 ans, les habitants votent pour ou contre plus de bourses d'études, ce qui change l'accès aux études des générations suivantes.</p>
       <p><b>Calibrage.</b> Les probabilités ne sont plus fixées à la main : elles partent de statistiques publiques et d'études (INSEE, DEPP, Céreq, INED, méta-analyses en psychologie). Un script fait tourner des villes de test et ajuste les paramètres internes jusqu'à retrouver l'espérance de vie, la fécondité par âge, la vie en couple et les divorces observés en France.</p>
       <p><b>Mortalité.</b> Loi de Gompertz calée sur l'espérance de vie 2023 (80,0 ans pour les hommes, 85,7 pour les femmes), écart cadres-ouvriers de 5 et 3 ans, risque accru par l'isolement (Holt-Lunstad 2010) et modulé par la personnalité (Roberts 2007).</p>
       <p><b>Études et emploi.</b> Accès au supérieur selon l'origine sociale (39 % en milieu populaire, 55 % de bac+5 chez les enfants de cadres), chômage et salaires selon le diplôme (INSEE 2023), un quart des emplois trouvés par relations.</p>
@@ -282,8 +283,29 @@ function clean(d) {
 }
 function addSim(d) {
   const def = clean(d); if (!def || sims.has(def.id)) return;
-  sims.set(def.id, { def, S: E.create(def), color: PAL[[...sims.values()].filter(s => !s.def.demo).length % PAL.length] });
+  const s = { def, S: E.create(def), color: PAL[[...sims.values()].filter(s => !s.def.demo).length % PAL.length] };
+  sims.set(def.id, s);
+  if (!def.demo) reprendre(s);
 }
+// Sauvegarde de l'état des villes dans ce navigateur : rouvrir la page reprend où l'on en était au lieu de rejouer des siècles.
+// C'est un simple raccourci : sans elle, ou si les règles ont changé, l'histoire est recalculée et donne le même résultat.
+const base = new Promise(ok => { try { const q = indexedDB.open('societe-poc', 1); q.onupgradeneeded = () => q.result.createObjectStore('villes'); q.onsuccess = () => ok(q.result); q.onerror = q.onblocked = () => ok(null); } catch { ok(null); } });
+async function reprendre(s) {
+  s.attente = true;
+  try {
+    const b = await base;
+    const g = b && await new Promise(ok => { const q = b.transaction('villes').objectStore('villes').get(s.def.id); q.onsuccess = () => ok(q.result); q.onerror = () => ok(null); });
+    const S = g && g.fate === s.def.fate && g.seed === s.def.seed && g.pop === s.def.pop ? E.degeler(g) : null;
+    if (S && S.day > s.S.day && S.day <= targetDay(s.def, Date.now()) && !(vue3 && cur === s.def.id)) { S.def = s.def; s.S = S; lastStats = -1; }
+  } catch {}
+  s.sauveJour = s.S.day; s.sauveA = Date.now(); s.attente = false;
+}
+function garder(s) {
+  s.sauveJour = s.S.day; s.sauveA = Date.now();
+  base.then(b => { if (b && sims.get(s.def.id) === s) b.transaction('villes', 'readwrite').objectStore('villes').put({ ...E.figer(s.S), fate: s.def.fate, seed: s.def.seed, pop: s.def.pop }, s.def.id); }).catch(() => {});
+}
+function oublier(id) { base.then(b => { if (b) b.transaction('villes', 'readwrite').objectStore('villes').delete(id); }).catch(() => {}); }
+document.addEventListener('visibilitychange', () => { if (document.hidden) for (const s of sims.values()) if (!s.def.demo && !s.attente && s.S.day - s.sauveJour > 3650) garder(s); });
 function realDefs() { return [...sims.values()].map(s => s.def).filter(d => !d.demo); }
 function lsLoad() { try { return JSON.parse(localStorage.getItem(LSK) || '[]'); } catch { return []; } }
 function lsSave() { try { localStorage.setItem(LSK, JSON.stringify(realDefs())); } catch {} }
@@ -330,6 +352,9 @@ function tick() {
   // priorité à la timeline affichée
   list.sort((a, b) => (b.def.id === cur) - (a.def.id === cur));
   for (const s of list) {
+    if (s.attente) continue;
+    // au plus une sauvegarde par ville toutes les 20 secondes, et seulement après dix ans simulés
+    if (!s.def.demo && s.S.day - s.sauveJour > 3650 && now - s.sauveA > 20000) garder(s);
     const tgt = targetDay(s.def, now);
     const budget = s.def.id === cur ? 12 : 4;
     const t1 = performance.now();
@@ -509,8 +534,8 @@ function fiche3() {
   const S = sims.get(cur).S, p = sel != null ? S.byId.get(sel) : null, f = $('v3fiche');
   f.hidden = !p && !info3;
   if (p) {
-    $('v3nom').innerHTML = '<span class="dot" style="background:' + clsColor(p.cls) + '"></span>' + esc(E.nameOf(p)) + (p.alive ? '' : ' †');
-    $('v3act').textContent = Math.floor(E.ageOf(S, p)) + ' ans · ' + (p.alive ? vue3.activite(p.id) : 'décès : ' + p.cause);
+    $('v3nom').innerHTML = '<span class="dot" style="background:' + clsColor(p.cls) + '"></span>' + esc(E.nameOf(p)) + (p.alive || p.parti ? '' : ' †');
+    $('v3act').textContent = Math.floor(E.ageOf(S, p)) + ' ans · ' + (p.alive ? vue3.activite(p.id) : p.parti ? 'a quitté la ville' : 'décès : ' + p.cause);
     const suit = vue3.suivi() === p.id; $('v3suivre').textContent = suit ? 'Ne plus suivre' : 'Suivre'; $('v3suivre').hidden = !p.alive;
     $('v3plus').textContent = plus3 ? 'Réduire' : 'Voir la fiche'; $('v3plus').setAttribute('aria-expanded', plus3);
     const jour = plus3 && p.alive ? vue3.journee(p.id) : [];
@@ -561,14 +586,15 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && vu
 // ---------- Panneau latéral ----------
 function personLink(S, id) {
   const p = S.byId.get(id); if (!p) return '';
-  return '<button class="link" data-p="' + p.id + '">' + esc(E.nameOf(p)) + '</button>' + (p.alive ? '' : ' †');
+  return '<button class="link" data-p="' + p.id + '">' + esc(E.nameOf(p)) + '</button>' + (p.alive ? '' : p.parti ? ' (parti·e)' : ' †');
 }
 function ficheHtml(S, p) {
   const age = Math.floor(E.ageOf(S, p));
   const kids = p.children.map(id => personLink(S, id)).join(', ');
   const ties = E.tieList(S, p).filter(q => q.id !== p.partner && !p.children.includes(q.id) && !p.parents.includes(q.id)).sort((a, b) => p.ties[b.id] - p.ties[a.id]);
-  return '<h3><span class="dot" style="background:' + clsColor(p.cls) + '"></span>' + esc(E.nameOf(p)) + (p.alive ? '' : ' †') + '</h3>' +
-    '<dl class="kv"><dt>Âge</dt><dd>' + age + ' ans · ' + (p.sex === 'F' ? 'femme' : 'homme') + (p.alive ? '' : ' · décès : ' + esc(p.cause)) + '</dd>' +
+  return '<h3><span class="dot" style="background:' + clsColor(p.cls) + '"></span>' + esc(E.nameOf(p)) + (p.alive || p.parti ? '' : ' †') + '</h3>' +
+    '<dl class="kv"><dt>Âge</dt><dd>' + age + ' ans · ' + (p.sex === 'F' ? 'femme' : 'homme') + (p.alive ? '' : p.parti ? ' · a quitté la ville le ' + esc(gameDate(p.parti)) : ' · décès : ' + esc(p.cause)) + '</dd>' +
+    (p.arrive ? '<dt>Installation</dt><dd>' + esc(gameDate(p.arrive)) + (p.etranger ? ', venu·e de l\'étranger' : ', venu·e d\'ailleurs en France') + '</dd>' : '') +
     '<dt>Classe</dt><dd>' + E.CLASSES[p.cls] + (p.cls !== p.clsOrig ? ' (origine ' + E.CLASSES[p.clsOrig] + ')' : '') + '</dd>' +
     '<dt>Diplôme</dt><dd>' + (p.statut === 'enfant' ? 'scolarisé·e' : E.EDU[p.edu]) + '</dd>' +
     '<dt>Situation</dt><dd>' + esc(p.statut) + (p.statut === 'actif' ? (p.job ? ' · ' + esc(p.job) + ', ' + p.salaire.toLocaleString('fr-FR') + ' €/mois' : ' · au chômage') : '') + '</dd>' +
@@ -586,7 +612,7 @@ function ficheHtml(S, p) {
     Object.entries(E.TRAITS).map(([k, l]) => '<dt>' + l + '</dt><dd><div class="bar"><i style="width:' + Math.round(p[k] * 100) + '%;background:var(--ink);opacity:.55"></i></div></dd>').join('') +
     '<dt>Valeurs</dt><dd>' + (p.trad > 0.6 ? 'traditionnelles' : p.trad < 0.4 ? 'libérales' : 'modérées') + ' (' + Math.round(p.trad * 100) + ' / 100)</dd>' +
     (ties.length ? '<dt>Proches</dt><dd>' + ties.slice(0, 10).map(q => personLink(S, q.id)).join(', ') + (ties.length > 10 ? ' et ' + (ties.length - 10) + ' autres' : '') + '</dd>' : '<dt>Proches</dt><dd>personne</dd>') + '</dl>' +
-    (p.choix && p.choix.length ? '<h3 style="margin:14px 0 4px">Grandes décisions</h3><ul class="log">' + p.choix.slice().reverse().map(c => '<li><time>' + esc(gameDate(c.d)) + '</time>' + esc(c.q) + ' <span class="note">(' + c.p + ' % de chances de faire ce choix' + (c.why.length ? ' ; ' + c.why.map(w => (w[1] > 0 ? 'pour : ' : 'contre : ') + w[0]).map(esc).join(', ') : '') + ')</span></li>').join('') + '</ul>' : '') +
+    (p.choix && p.choix.length ? '<h3 style="margin:14px 0 4px">Grandes décisions</h3><ul class="log">' + p.choix.slice().reverse().map(c => '<li><time>' + esc(gameDate(c.d)) + '</time>' + esc(c.q) + ' <span class="note">(' + (c.p < 1 ? 'moins de 1' : c.p) + ' % de chances de faire ce choix' + (c.why.length ? ' ; ' + c.why.map(w => (w[1] > 0 ? 'pour : ' : 'contre : ') + w[0]).map(esc).join(', ') : '') + ')</span></li>').join('') + '</ul>' : '') +
     '<h3 style="margin:14px 0 4px">Biographie</h3><ul class="log">' + (p.log.length ? p.log.slice().reverse().map(e => '<li><time>' + esc(gameDate(e.d)) + '</time>' + esc(e.t) + '</li>').join('') : '<li>Rien de notable depuis le début de la timeline.</li>') + '</ul>';
 }
 // Temps du jour et bilan de la météo depuis la fondation
@@ -603,7 +629,7 @@ function renderSide(force) {
   let h = '';
   if (view === 'hist') {
     h = '<p class="note">Contexte actuel : valeurs ' + (S.ctx.trad > 0.55 ? 'plutôt traditionnelles' : S.ctx.trad < 0.4 ? 'plutôt libérales' : 'partagées') + ' (' + Math.round(S.ctx.trad * 100) + ' / 100), économie ' + (S.ctx.recession ? 'en récession nationale' : 'nationale stable') + ', commerce local ' + (!S.ctx.demande ? 'stable' : S.ctx.demande.local < 0.97 ? 'en ralentissement' : S.ctx.demande.local > 1.03 ? 'dynamique' : 'stable') + ', bourses d\'études ' + (S.ctx.eduBoost > 0.01 ? 'renforcées' : S.ctx.eduBoost < -0.01 ? 'réduites' : 'au niveau actuel') + (S.ctx.epidemie ? ', épidémie en cours' : '') + '.</p>' + meteoHtml(S) +
-      '<ul class="log">' + (S.history.length ? S.history.slice().reverse().map(c => '<li><time>' + esc(gameDate(c.d)) + '</time>' + esc(c.t) + '</li>').join('') : '<li>Aucun événement historique pour l\'instant.</li>') + '</ul>';
+      '<ul class="log">' + (S.history.length ? S.history.slice(-200).reverse().map(c => '<li><time>' + esc(gameDate(c.d)) + '</time>' + esc(c.t) + '</li>').join('') : '<li>Aucun événement historique pour l\'instant.</li>') + '</ul>';
   } else if (view === 'chron') {
     h = '<ul class="log">' + S.chron.slice(-80).reverse().map(c => '<li><time>' + esc(gameDate(c.d)) + '</time>' + (c.id ? '<button class="link" data-p="' + c.id + '">' + esc(c.t) + '</button>' : esc(c.t)) + '</li>').join('') + '</ul>';
   } else {
@@ -650,7 +676,8 @@ function renderStats(s) {
   $('tiles').innerHTML = ['pop', 'chomage', 'gini', 'bonheur', 'trad', 'mobilite'].map(k => {
     const d = last[k] - prev[k];
     return '<div class="tile"><div class="v">' + METRICS[k].f(last[k]) + '</div><div class="l">' + METRICS[k].l + '</div><div class="c">' + (st.length > 12 ? (d >= 0 ? '+' : '−') + METRICS[k].f(Math.abs(d)) + ' sur un an' : 'moins d\'un an d\'histoire') + '</div></div>';
-  }).join('') + '<div class="tile"><div class="v">' + t.naissances + ' / ' + t.deces + '</div><div class="l">Naissances / décès</div><div class="c">' + t.mariages + ' mariages, ' + t.separations + ' séparations</div></div>';
+  }).join('') + '<div class="tile"><div class="v">' + t.naissances + ' / ' + t.deces + '</div><div class="l">Naissances / décès</div><div class="c">' + t.mariages + ' mariages, ' + t.separations + ' séparations</div></div>' +
+    '<div class="tile"><div class="v">' + (t.arrivees || 0) + ' / ' + (t.departs || 0) + '</div><div class="l">Arrivées / départs</div><div class="c">depuis la fondation</div></div>';
   $('charts').innerHTML = ['pop', 'chomage', 'gini', 'bonheur', 'trad', 'mobilite', 'sport', 'culture', 'sansVoiture', 'ia'].map(k => '<div class="chart"><h3>' + METRICS[k].l + '</h3><svg data-k="' + k + '" height="150"></svg></div>').join('');
   for (const svg of $('charts').querySelectorAll('svg')) lineChart(svg, [{ c: dark() ? '#ff5cae' : '#d6127e', pts: st.map(x => [x.d / 365, x[svg.dataset.k]]) }], METRICS[svg.dataset.k].f);
 }
@@ -721,7 +748,7 @@ $('tlist').addEventListener('click', e => {
 });
 
 function removeTl(id) {
-  sims.delete(id); lsSave();
+  sims.delete(id); oublier(id); lsSave();
   if (db) db.doc('timelines/' + id).delete().catch(() => {});
   ensureDemo(); if (!sims.has(cur)) cur = [...sims.keys()][0];
   sel = null; lastStats = -1; renderTabs(); renderSide(); save();
@@ -789,7 +816,7 @@ async function connectDb() {
         if (d && !sims.has(d.id)) { addSim(d); changed = true; }
       }
       if (!snapq.metadata?.fromCache) {
-        for (const id of dbIds) if (!seen.has(id) && sims.has(id)) { sims.delete(id); changed = true; }
+        for (const id of dbIds) if (!seen.has(id) && sims.has(id)) { sims.delete(id); oublier(id); changed = true; }
         // timelines créées dans ce navigateur avant l'enregistrement en ligne
         for (const d of realDefs()) if (!seen.has(d.id) && !dbIds.has(d.id)) db.doc('timelines/' + d.id).set(d).catch(() => {});
         dbIds = new Set([...seen, ...realDefs().map(d => d.id)]);

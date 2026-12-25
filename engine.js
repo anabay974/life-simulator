@@ -8,17 +8,19 @@
 //
 // Les choix individuels combinent : chance (tirage), rencontres (réseau de connaissances),
 // position sociale (classe, diplôme), personnalité, valeurs culturelles héritées et contexte historique.
-(function (root) {
+(function moteurSociete(root) {
   'use strict';
 
   function rng(seed) {
     let s = seed >>> 0;
-    return function () {
+    const f = function () {
       s = (s + 0x6D2B79F5) | 0;
       let t = Math.imul(s ^ (s >>> 15), 1 | s);
       t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
       return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
     };
+    f.etat = () => s;
+    return f;
   }
   function hashStr(str) { let h = 2166136261; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; }
 
@@ -375,6 +377,7 @@
   }
   const sig = x => 1 / (1 + Math.exp(-x));
   const ageOf = (S, p) => ((p.death ?? S.day) - p.birth) / Y;
+  const ageAt = (p, d) => (d - p.birth) / Y;
   const nameOf = p => p.prenom + ' ' + p.nom;
   const districtOf = home => home.x > 0.61 ? 0 : home.x > 0.29 ? 1 : 2;
 
@@ -387,7 +390,7 @@
       chron: [], stats: [], history: [],
       ctx: { trad: CAL.valeurs.tradActuel.valeur, econ: 1, recession: 0, boom: 0, epidemie: 0, eduBoost: 0 },
       totals: { naissances: 0, deces: 0, mariages: 0, separations: 0 },
-      month: { naissances: 0, deces: 0 }
+      month: { naissances: 0, deces: 0, arrivees: 0, departs: 0 }, partis: []
     };
     const target = clamp(def.pop | 0, 20, 600);
     while (S.people.length < target) {
@@ -428,6 +431,7 @@
 
     // 2) Tout ce qui suit dépend du destin de la timeline
     S.r = rng(fate);
+    S.n0 = S.people.length;
     chron(S, 'Fondation de la ville : ' + S.people.length + ' habitants.');
     record(S);
     return S;
@@ -454,16 +458,21 @@
       rt: o.rt ?? norm(S), // talent d'investisseur, en écarts-types
       desired: 0, lastBirth: -1e9, jobLoss: -1e9,
       ties: {}, partner: null, since: 0, married: false,
-      parents: [], children: [], home: { x: o.home.x, y: o.home.y }, alive: true, death: null, cause: null, log: []
+      parents: [], children: [], home: { x: o.home.x, y: o.home.y }, alive: true, death: null, cause: null, log: [],
+      // champs remplis plus tard, déclarés ici pour que toutes les personnes aient la même forme (calcul plus rapide)
+      exp: undefined, parts: undefined, loyer: undefined, choix: undefined, sport: undefined, club: undefined, culture: undefined, ia: undefined, reticence: undefined,
+      trajet: undefined, sciences: undefined, parti: undefined, retour: undefined, arrive: undefined, etranger: undefined, nl: 0
     };
     p.desired = desiredKids(S, p.trad);
     S.people.push(p); S.byId.set(p.id, p);
     return p;
   }
 
+  // Le souhait d'enfants dépend de l'écart aux valeurs de l'époque : sans cela, il s'effondrerait à mesure que les valeurs changent
+  const ECART_TRAD = 0.5 - CAL.valeurs.tradActuel.valeur;
   // Nombre d'enfants souhaité (INED 2024), plus élevé chez les personnes aux valeurs traditionnelles
   function desiredKids(S, trad) {
-    const F = CAL.fecondite, k = F.liensValeursSouhait.valeur, z = k * zOf(trad) + Math.sqrt(1 - k * k) * norm(S);
+    const F = CAL.fecondite, k = F.liensValeursSouhait.valeur, z = k * zOf(0.5 + trad - (S.ctx.trad + ECART_TRAD)) + Math.sqrt(1 - k * k) * norm(S);
     const u = 0.5 * (1 + erf(z / Math.SQRT2)), parts = F.enfantsSouhaites.parts;
     let c = 0; for (let i = 0; i < parts.length; i++) { c += parts[i]; if (u < c) return i; }
     return parts.length - 1;
@@ -630,13 +639,14 @@
     }
   }
 
-  const tieList = (S, p) => Object.keys(p.ties).map(id => S.byId.get(+id)).filter(q => q && q.alive);
+  const tieList = (S, p) => { const l = []; for (const id in p.ties) { const q = S.byId.get(+id); if (q && q.alive) l.push(q); } return l; };
 
   function step(S) {
     S.day++;
     if (S.day % M !== 0) return;
     const r = S.r, C = S.ctx;
     const newYear = Math.floor(S.day / Y) !== Math.floor((S.day - M) / Y);
+    if (newYear) archiver(S);
     if (newYear) { yearEvents(S); S.nvSorted = null; }
     // Demande adressée aux entreprises : nationale pour celles qui vendent hors de la ville,
     // dépenses des habitants du mois précédent pour les commerces et services locaux (multiplicateur local, Moretti 2010)
@@ -663,6 +673,7 @@
     const n = alive.length;
     const singles = [];
     for (const p of alive) { monthPerson(S, p, n); if (p.alive && !p.partner && ageOf(S, p) >= 18) singles.push(p); }
+    migrations(S, n);
     bilanMeteo(S, T);
 
     // Rencontres amoureuses : l'occasion vient de l'entourage ou du hasard ; chacun choisit parmi les personnes croisées
@@ -707,7 +718,7 @@
     const adults = alive.filter(p => p.alive && ageOf(S, p) >= 18);
     if (adults.length) {
       const mean = adults.reduce((s, p) => s + p.trad, 0) / adults.length;
-      C.trad = clamp(C.trad + 0.02 * (mean - C.trad) + CAL.valeurs.tendanceAnnuelle.valeur / 12, 0, 1);
+      C.trad = clamp(C.trad + 0.02 * (mean - C.trad) + CAL.valeurs.tendanceAnnuelle.valeur / 12 * C.trad * (1 - C.trad) / 0.24, 0, 1); // la tendance s'essouffle près des extrêmes
     }
     if (newYear) reclass(S);
     if (S.def.observe) observe(S, alive);
@@ -765,9 +776,154 @@
     else hist(S, 'Vote sur les pistes cyclables : ' + pc + ' pour. Le projet est rejeté.');
   }
 
+  // ===== Migrations =====
+  // Ménage : la personne, son ou sa partenaire et leurs enfants mineurs qui vivent avec eux
+  function menage(S, p) {
+    const g = [p], q = p.partner ? S.byId.get(p.partner) : null;
+    if (q && q.alive) g.push(q);
+    for (const x of g.slice()) for (const id of x.children) { const c = S.byId.get(id); if (c && c.alive && c.statut === 'enfant' && c.home.x === x.home.x && c.home.y === x.home.y && !g.includes(c)) g.push(c); }
+    return g;
+  }
+  const liste = g => g.length === 1 ? nameOf(g[0]) : g.filter(x => x.statut !== 'enfant').map(nameOf).join(' et ') + (g.some(x => x.statut === 'enfant') ? ' et ' + (k => k + (k > 1 ? ' enfants' : ' enfant'))(g.filter(x => x.statut === 'enfant').length) : '');
+  function migrations(S, n) {
+    const r = S.r, C = S.ctx, W = CAL.migrations, R = W.raisons, O = S.obs && (S.obs.migr || (S.obs.migr = { dep: 0, arr: 0, att: 0, expo: 0, expoRes: 0, retours: 0 }));
+    const actifs = S.people.filter(p => p.alive && p.statut === 'actif'), adultes = S.people.filter(p => p.alive && p.statut !== 'enfant');
+    const chomage = actifs.length > 20 ? actifs.filter(p => !p.job).length / actifs.length : CAL.emploi.chomage.ensemble, dCho = clamp(chomage - CAL.emploi.chomage.ensemble, -0.1, 0.2);
+    // --- Départs : chaque adulte pèse le pour et le contre ; le ménage part ensemble ---
+    let vivants = n;
+    for (const p of adultes) {
+      if (!p.alive) continue;
+      const age = ageOf(S, p), q = p.partner ? S.byId.get(p.partner) : null, nt = p.nl, taux = palier(W.departParAn.points, age, 1);
+      if (O) { O.att += taux / 12; for (const id of p.children) { const c = S.byId.get(id); if (c && c.alive && c.statut === 'enfant') O.att += palier(W.departParAn.points, ageOf(S, c), 1) / 24; } }
+      const terms = [[null, logit(A.migrations.depart * taux / 12 / (q ? 2 : 1))]];
+      if (p.statut === 'actif' && !p.job) terms.push(['chômage', R.chomage]);
+      if (nt < 2) terms.push(['peu d\'attaches', R.seul]); else if (nt >= 8) terms.push(['nombreux proches sur place', R.proches]);
+      if ((p.parts && p.parts.im > 0) || (q && q.parts && q.parts.im > 0)) terms.push(['propriétaire de son logement', R.proprietaire]);
+      if (Math.abs(dCho) > 0.01) terms.push([dCho > 0 ? 'peu d\'emplois en ville' : 'emploi facile en ville', R.conjoncture * dCho]);
+      const pr = decide(S, terms); if (!pr) continue;
+      const g = menage(S, p), motif = p.statut === 'actif' && !p.job ? 'pour chercher du travail ailleurs' : p.statut === 'étudiant' ? 'pour ses études' : p.statut === 'retraité' ? 'pour sa retraite' : p.job && r() < 0.6 ? 'pour un emploi ailleurs' : 'pour changer de vie';
+      remember(S, p, 'Décide de quitter la ville ' + motif, terms, pr);
+      for (const x of g) {
+        if (x.job) emploisSuivent(S, x.job, -1);
+        x.alive = false; x.parti = S.day; x.job = null; if (x.statut !== 'retraité') x.salaire = 0;
+        ev(S, x, 'Quitte la ville' + (g.length > 1 ? ' avec sa famille' : '') + ' ' + motif + '.');
+        const P = partsOf(x); P.ep += P.im - (P.dette || 0); P.im = 0; P.dette = 0; P.mens = 0; x.wealth = partsSum(P); // le logement est vendu
+        for (const id in x.ties) { const y = S.byId.get(+id); if (y && y.alive && x.ties[id] >= 0.75 && !g.includes(y)) ev(S, y, nameOf(x) + ' quitte la ville.'); }
+      }
+      S.partis.push(g.map(x => x.id)); if (S.partis.length > 400) S.partis.shift();
+      chron(S, liste(g) + (g.length > 1 ? ' quittent' : ' quitte') + ' la ville ' + motif + '.', p.id);
+      vivants -= g.length; S.totals.departs = (S.totals.departs || 0) + g.length; S.month.departs += g.length; if (O) O.dep += g.length;
+    }
+    // --- Arrivées : la région compte toujours des candidats ; leur nombre suit la taille de la ville, moins que proportionnellement ---
+    const res = Math.pow(Math.max(0, vivants), W.reseau.valeur) * Math.pow(S.n0, 1 - W.reseau.valeur);
+    if (O) { O.expo += vivants / 12; O.expoRes += res / 12; }
+    let cand = (A.migrations.arrivee * res / MENAGE_MOYEN + W.pionniers.valeur) / 12 * 2; // un candidat sur deux renonce en temps normal
+    const bonheur = adultes.length ? adultes.reduce((s, p) => s + p.happy, 0) / adultes.length : 0.7;
+    while (cand > 0) {
+      if (r() < cand) {
+        const terms = [];
+        if (Math.abs(dCho) > 0.01) terms.push([dCho > 0 ? 'peu d\'emplois en ville' : 'emploi facile en ville', -R.conjoncture * dCho]);
+        if (Math.abs(bonheur - 0.7) > 0.01) terms.push([bonheur > 0.7 ? 'bonne ambiance en ville' : 'ville morose', R.bienEtre * (bonheur - 0.7)]);
+        if (vivants < 0.6 * S.n0) terms.push(['logements libres', 0.5]);
+        if (vivants > 1.4 * S.n0) terms.push(['logements rares', -3 * (vivants / S.n0 - 1.4)]);
+        const pr = decide(S, terms);
+        if (pr) { const g = (r() < W.retours.valeur && revenir(S)) || nouveauMenage(S); accueillir(S, g, terms, pr); vivants += g.length; if (O) { O.arr += g.length; if (g[0].retour) O.retours += g.length; } }
+      }
+      cand--;
+    }
+    if (S.vide && vivants > 0) { S.vide = false; hist(S, 'La ville renaît : de nouveaux habitants s\'installent dans les logements abandonnés.'); }
+    else if (!vivants && !S.vide) { S.vide = true; hist(S, 'La ville est déserte. Elle attend de nouveaux arrivants.'); }
+  }
+  // Les emplois suivent les habitants : qui s'installe avec un travail ajoute un poste aux effectifs habituels, qui part l'emporte
+  function emploisSuivent(S, nom, d) { const N = S.ctx.nref, k = placeOf(nom).secteur; if (N && N[k] != null) N[k] = Math.max(1, N[k] + d); }
+  const MENAGE_MOYEN = 1.75; // personnes par ménage arrivant (enfants compris)
+  // D'anciens habitants reviennent, avec leur famille, un à quinze ans après leur départ
+  function revenir(S) {
+    for (let i = 0; i < 4 && S.partis.length; i++) {
+      const k = Math.floor(S.r() * S.partis.length), g = S.partis[k].map(id => S.byId.get(id)), ans = (S.day - g[0].parti) / Y;
+      if (ans < 1 || ageOf(S, g[0]) > 80) continue;
+      S.partis.splice(k, 1);
+      const home = newHome(S, g[0].cls);
+      for (const x of g) {
+        x.alive = true; x.parti = undefined; x.retour = true; x.home = { x: home.x, y: home.y }; x.health = Math.min(x.health, healthCap(ageOf(S, x)));
+        if (!S.people.includes(x)) S.people.push(x);
+        // On revient le plus souvent avec un travail, comme les autres arrivants
+        if (x.statut === 'actif' && ageOf(S, x) < AGE_RETRAITE && S.r() < 0.9) { hire(S, x, null, true); emploisSuivent(S, x.job, 1); }
+        for (const id in x.ties) { const y = S.byId.get(+id); if (!y || (!y.alive && !g.includes(y))) delete x.ties[id]; else if (y.alive) y.ties[x.id] = Math.max(y.ties[x.id] || 0, x.ties[id]); }
+      }
+      return g;
+    }
+    return null;
+  }
+  const HORS_ORIGINE = 0.46; // part des adultes dans une autre classe que leurs parents, comme chez les habitants nés en ville
+  // Un ménage venu d'ailleurs : âge des personnes qui changent de département (INSEE)
+  function nouveauMenage(S) {
+    const r = S.r, W = CAL.migrations, pts = W.agesArrivants.points;
+    let x = r() * pts.reduce((s, t) => s + t[2], 0), t = pts[0]; for (const u of pts) { t = u; if ((x -= u[2]) <= 0) break; }
+    const age = t[0] + r() * (t[1] - t[0]), cls = r() < 0.35 ? 0 : r() < 0.77 ? 1 : 2, nom = pick(S, NOMS), home = newHome(S, cls), etr = r() < W.etranger.valeur;
+    const trad = () => clamp(S.ctx.trad - (age - 45) * CAL.valeurs.tendanceAnnuelle.valeur * S.ctx.trad * (1 - S.ctx.trad) / 0.24 + norm(S) * 0.15, 0, 1);
+    const neuf = o => { const p = person(S, { cls, home, nom, trad: trad(), ...o }); p.arrive = S.day; if (etr) p.etranger = true;
+      // Il arrive déjà adulte, avec son histoire : sa classe n'est pas forcément celle de ses parents
+      if (o.age >= 25 && r() < HORS_ORIGINE) p.clsOrig = cls === 1 ? (r() < 0.6 ? 0 : 2) : 1;
+      return p;
+    };
+    // Avant la retraite, l'ancien logement est vendu : on arrive locataire, avec son épargne, et on rachète plus tard
+    const installe = p => {
+      initAdult(S, p);
+      if (p.job) emploisSuivent(S, p.job, 1);
+      if (p.statut === 'retraité') return;
+      const P = partsOf(p), plaf = CAL.patrimoine.actifs.epargne.plafond, w = P.ep + P.im + P.pl;
+      P.im = 0; P.ep = Math.min(w, plaf); P.pl = w - P.ep;
+    };
+    const a = neuf({ sex: r() < 0.5 ? 'F' : 'M', age }), g = [a]; installe(a);
+    if (r() < (age < 25 ? 0.12 : age < 30 ? 0.45 : age < 55 ? 0.6 : age < 70 ? 0.55 : age < 80 ? 0.45 : 0.25)) {
+      const b = neuf({ sex: r() < 0.95 ? (a.sex === 'F' ? 'M' : 'F') : a.sex, age: clamp(age + norm(S) * 3, 18, 95), nom: pick(S, NOMS) });
+      installe(b); couple(S, a, b, true); if (r() < (age < 30 ? 0.2 : age < 40 ? 0.5 : age < 60 ? 0.7 : 0.9)) a.married = b.married = true; tie(a, b, 1); g.push(b);
+      if (a.sex !== b.sex && age >= 25 && age < 55) for (let i = Math.floor(r() * 3.4); i > 0; i--) {
+        const c = neuf({ sex: r() < 0.5 ? 'F' : 'M', age: r() * Math.min(17, age - 22), nom: (a.sex === 'M' ? a : b).nom });
+        c.parents = [a.id, b.id]; a.children.push(c.id); b.children.push(c.id); tie(c, a, 1); tie(c, b, 1); g.push(c);
+      }
+    }
+    return g;
+  }
+  function accueillir(S, g, terms, pr) {
+    const a = g[0], motif = a.retour ? 'de retour après une absence' : a.statut === 'étudiant' ? 'pour ses études' : a.statut === 'retraité' ? 'pour sa retraite' : a.job ? 'pour un emploi' : 'pour chercher du travail';
+    for (const x of g) ev(S, x, (x.retour ? 'Revient vivre en ville' : 'Arrive en ville' + (x.etranger ? ', venu·e de l\'étranger' : '')) + (g.length > 1 ? ' avec sa famille' : '') + (x === a && !a.retour ? ' ' + motif : '') + '.');
+    remember(S, a, a.retour ? 'Choisit de revenir en ville' : 'Choisit de s\'installer en ville ' + motif, terms, pr);
+    chron(S, liste(g) + (g.length > 1 ? (a.retour ? ' reviennent en ville' : ' s\'installent en ville') : (a.retour ? ' revient en ville' : ' s\'installe en ville')) + (a.retour ? '' : ' ' + motif) + '.', a.id);
+    S.totals.arrivees = (S.totals.arrivees || 0) + g.length; S.month.arrivees += g.length;
+  }
+  // Chaque année, les disparus sortent de la liste active ; leurs fiches restent, allégées après 60 ans
+  function archiver(S) {
+    S.partis = S.partis.filter(g => { const a = S.byId.get(g[0]); return a && !a.alive && S.day - a.parti <= 15 * Y; });
+    const partis = S.people.filter(p => !p.alive);
+    if (partis.length) S.people = S.people.filter(p => p.alive);
+    S.archives = S.archives || []; S.anciens = S.anciens || [];
+    for (const p of partis) S.archives.push(p);
+    let k = 0; while (k < S.archives.length && S.day - (S.archives[k].death ?? S.archives[k].parti ?? S.day) > 60 * Y) {
+      const p = S.archives[k++]; if (p.alive) continue;
+      p.log = p.log.slice(-6); p.choix = undefined; p.ties = {}; p.parts = undefined; S.anciens.push(p);
+    }
+    if (k) S.archives.splice(0, k);
+    // On oublie ceux dont aucun habitant n'est l'enfant ou le parent, et on ne garde qu'un relevé par an au-delà d'un siècle
+    if (Math.floor(S.day / Y) % 10 === 0) {
+      const cites = new Set(); for (const p of S.people) { for (const id of p.parents) cites.add(id); for (const id of p.children) cites.add(id); }
+      S.anciens = S.anciens.filter(p => p.alive ? false : cites.has(p.id) || (S.byId.delete(p.id), false));
+      const lim = S.day - 100 * Y; let an = -1;
+      S.stats = S.stats.filter(x => { if (x.d > lim) return true; const a = Math.floor(x.d / Y); if (a === an) return false; an = a; return true; });
+    }
+    // Une ligne tous les dix ans sur le mouvement de la population
+    const an = Math.floor(S.day / Y);
+    if (an % 10 === 0) {
+      const T = S.totals, d = S.bilan10 || {}, f = x => (T[x] || 0) - (d[x] || 0);
+      hist(S, 'Bilan de dix ans : ' + f('naissances') + ' naissances, ' + f('deces') + ' décès, ' + f('arrivees') + ' arrivées, ' + f('departs') + ' départs. La ville compte ' + S.people.length + ' habitants.');
+      S.bilan10 = { ...T };
+    }
+  }
+
   function monthPerson(S, p, n) {
     const r = S.r, C = S.ctx, age = ageOf(S, p);
-    const ties = tieList(S, p);
+    const ties = tieList(S, p); p.nl = ties.length;
 
     // --- Influence de l'entourage sur les valeurs (plus forte chez les jeunes et les esprits ouverts) ---
     if (ties.length && age >= 12) {
@@ -949,6 +1105,7 @@
             if (m.statut === 'actif' && !m.job) terms.push(['lui : au chômage', ln(FE.chomage.M)]);
             const AP = FE.amisParents, amis = [f, m].some(x => tieList(S, x).some(y => !x.parents.includes(y.id) && !x.children.includes(y.id) && S.day - y.lastBirth >= AP.deMois * M && S.day - y.lastBirth <= AP.aMois * M));
             if (amis) terms.push(['des ami·es viennent d\'avoir un enfant', 1.6 * AP.probit]);
+            if (f.etranger && ageAt(f, f.arrive) >= 5) terms.push(['elle : a grandi dans un pays aux familles plus nombreuses', ln(CAL.migrations.feconditeImmigrees.valeur)]);
             const cap = n > 900 ? Math.pow(900 / n, 3) : 1;
             if (cap < 1) terms.push(['', ln(cap)]);
             const pr = decide(S, terms);
@@ -1075,13 +1232,19 @@
       age: avg(alive, p => ageOf(S, p)),
       aisee: adults.length ? cls[2] / adults.length : 0,
       trad: avg(adults, p => p.trad),
-      liens: avg(adults, p => Object.keys(p.ties).length),
+      liens: avg(adults, p => p.nl),
       mobilite: adults.length ? adults.filter(p => p.cls !== p.clsOrig).length / adults.length : 0,
-      naissances: S.month.naissances, deces: S.month.deces
+      naissances: S.month.naissances, deces: S.month.deces, arrivees: S.month.arrivees, departs: S.month.departs
     });
     S.lastConso = S.month.conso || 0;
-    S.month = { naissances: 0, deces: 0, conso: 0 };
+    S.month = { naissances: 0, deces: 0, conso: 0, arrivees: 0, departs: 0 };
   }
 
-  root.Societe = { create, step, ageOf, nameOf, tieList, hazard, empreinte, partHabitudes, TRAJETS, CAL, CLASSES, EDU, TRAITS, QUARTIERS, LIEUX, Y, M };
+  // Sauvegarde : l'état complet d'une ville, pour ne pas rejouer des siècles à chaque ouverture.
+  // La version change dès que les règles changent : une sauvegarde faite avec d'autres règles est ignorée.
+  const VERSION = hashStr(moteurSociete.toString() + MET.source + JSON.stringify(CAL)).toString(36);
+  const figer = S => ({ version: VERSION, day: S.day, hasard: S.r.etat(), S: { ...S, r: null } });
+  const degeler = g => { if (!g || g.version !== VERSION) return null; g.S.r = rng(g.hasard); return g.S; };
+
+  root.Societe = { VERSION, figer, degeler, create, step, ageOf, nameOf, tieList, hazard, empreinte, partHabitudes, TRAJETS, CAL, CLASSES, EDU, TRAITS, QUARTIERS, LIEUX, Y, M };
 })(typeof window !== 'undefined' ? window : globalThis);

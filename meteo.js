@@ -3,7 +3,7 @@
 // Le temps de chaque jour est tiré au sort, toujours le même pour une date et une timeline données.
 // Moyennes mensuelles 1991-2020 de Nantes-Bouguenais (Météo-France) : climat océanique d'une ville portuaire.
 // Canicules : relevés quotidiens de la même station (réseau mondial GHCN-Daily, NOAA).
-(function (root) {
+(function moteurMeteo(root) {
   'use strict';
   const lerp = (a, b, k) => a + (b - a) * k;
   const hash = n => { n = Math.imul(n ^ (n >>> 15), 2246822519); n = Math.imul(n ^ (n >>> 13), 3266489917); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
@@ -45,5 +45,5 @@
     return { jour, humide, neige, orage, forte, vent, brouillard, couvert, canicule, max, min, plages, lever: sj.lever, coucher: sj.coucher };
   }
 
-  root.Meteo = { meteo, graineDe, soleilDu, CLIMAT, CANICULE };
+  root.Meteo = { source: moteurMeteo.toString(), meteo, graineDe, soleilDu, CLIMAT, CANICULE };
 })(typeof window !== 'undefined' ? window : globalThis);

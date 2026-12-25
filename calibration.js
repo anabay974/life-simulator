@@ -86,6 +86,12 @@
     humlum_2025: { titre: 'Humlum et Vestergaard (2025), Large Language Models, Small Labor Market Effects', url: 'https://bfi.uchicago.edu/working-papers/large-language-models-small-labor-market-effects' },
     senat_sciences: { titre: 'Sénat (2025), féminiser les sciences (13 % des diplômées et 40 % des diplômés en sciences et technologie)', url: 'https://www.senat.fr/rap/r25-009-1/r25-009-15.html' },
     sies_masters: { titre: 'SIES, insertion des diplômés de master 2018, salaire net médian par domaine', url: 'https://www.enseignementsup-recherche.gouv.fr/sites/default/files/2021-12/nf-sies-2021-29-15589.pdf' },
+    insee_residence_1an: { titre: 'INSEE, lieu de résidence un an auparavant selon l\'âge, recensement 2023', url: 'https://www.insee.fr/fr/statistiques/5431018' },
+    insee_regions: { titre: 'INSEE Première n°1540, déménager pour une autre région (3 arrivants sur 10 connaissent déjà la région)', url: 'https://www.insee.fr/fr/statistiques/fichier/1288041/ip1540.pdf' },
+    beine_2009: { titre: 'Beine, Docquier et Özden (2009), Diasporas (10 % de compatriotes en plus déjà installés, environ 7 % d\'arrivées en plus)', url: 'https://www.ifo.de/DocDL/cesifo1_wp2607.pdf' },
+    insee_fecondite_immigrees: { titre: 'INSEE Première n°1939 (2023), 2,35 enfants par femme immigrée, 1,90 pour les descendantes, 1,86 pour les autres', url: 'https://www.insee.fr/fr/statistiques/6801884' },
+    jedwab_2019: { titre: 'Jedwab, Johnson et Koyama, la peste noire et les villes : retour à la population d\'avant en un à deux siècles, grâce aux migrations', url: 'https://cepr.org/voxeu/columns/pandemics-places-and-populations-evidence-black-death' },
+    villes_histoire: { titre: 'Encyclopedia of Population, histoire démographique des villes : Londres et Paris vivaient des arrivées, avec plus de décès que de naissances', url: 'https://www.encyclopedia.com/social-sciences/encyclopedias-almanacs-transcripts-and-maps/cities-demographic-history' },
     insee_recession_2009: { titre: 'INSEE Première n°1294, Comptes de la Nation 2009 (reculs du PIB : 1975 -1,0 %, 1993 -0,9 %, 2009 -2,6 %)', url: 'https://www.insee.fr/fr/statistiques/1281253' }
   };
 
@@ -175,6 +181,22 @@
       ia: { parAge: { points: [[18, 0.85], [25, 0.73], [40, 0.48], [60, 0.33], [70, 0.15]], src: 'barometre_numerique' }, superieur: { valeur: 0.65, src: 'barometre_numerique' }, ensemble: { valeur: 0.48, src: 'barometre_numerique' },
         salaire: { valeur: 0, src: 'humlum_2025', note: 'aucun effet sur le salaire ni les heures dans l\'étude' },
         generation: { valeur: 1, statut: 'hypothese', note: 'l\'usage suit l\'année de naissance : les générations gardent leur aisance en vieillissant' } }
+    },
+
+    // Migrations : départs, arrivées et retours. Sans elles, une ville à 1,6 enfant par femme s'éteint en quatre ou cinq siècles.
+    migrations: {
+      // Part des habitants qui quittent le département en un an, par âge (autre département, autre région ou étranger)
+      departParAn: { points: [[0, 0.025], [15, 0.0643], [25, 0.0608], [40, 0.0204], [55, 0.0157], [65, 0.0113], [80, 0.0095]], src: 'insee_residence_1an' },
+      // Âge des arrivants adultes : [âge minimum, âge maximum, effectifs de ceux qui ont changé de département]
+      agesArrivants: { points: [[18, 25, 525793], [25, 40, 735641], [40, 55, 266347], [55, 65, 137762], [65, 80, 120887], [80, 90, 43156]], src: 'insee_residence_1an' },
+      // Les arrivées augmentent moins vite que la population déjà là : une ville qui se vide attire plus, par habitant, qu'une ville pleine
+      reseau: { valeur: 0.7, src: 'beine_2009', note: 'élasticité mesurée entre pays selon la taille de la diaspora ; appliquée à la population de la ville par hypothèse' },
+      tailleHabituelle: { valeur: 1, statut: 'hypothese', note: 'à long terme (an 60 à 300), la ville garde en moyenne sa population de fondation' },
+      retours: { valeur: 0.3, src: 'insee_regions', note: 'part des arrivants qui connaissaient déjà la ville : anciens habitants, s\'il y en a' },
+      etranger: { valeur: 0.2, statut: 'hypothese', note: 'part des ménages arrivants venus de l\'étranger' },
+      feconditeImmigrees: { valeur: 2.35 / 1.86, src: 'insee_fecondite_immigrees', note: 'appliquée à la première génération seulement ; les descendantes rejoignent la moyenne (1,90)' },
+      raisons: { chomage: 0.8, seul: 0.4, proches: -0.4, proprietaire: -0.8, conjoncture: 6, bienEtre: 2, statut: 'hypothese', note: 'poids des raisons de partir ou de venir ; le sens est établi, pas la valeur' },
+      pionniers: { valeur: 0.5, statut: 'hypothese', note: 'ménages par an attirés par les logements vides, même dans une ville déserte' }
     },
 
     fecondite: {
@@ -320,7 +342,7 @@
     },
 
     // Paramètres internes réglés par calibrate.js (ne pas modifier à la main)
-    ajuste: {"habitudes":{"sport":0.353,"culture":-0.992,"cultureDiplome":1.27,"velo":-0.15,"marche":0.0415,"bus":0.0478,"ia":-0.479},"meteo":{"froid":0.181,"chaleur":0.0274,"canicule":0.00911,"hiver":0.108,"charge":0.27,"sorties":0.913},"gompertzA":{"M":0.00003953,"F":0.00002456},"classeMult":{"M":[1.24,1,0.807],"F":[1.14,1,0.879]},"fecondite":{"15-24":0.123,"25-29":0.213,"30-34":0.331,"35-39":0.268,"40-50":0.046},"rencontre":0.00864,"achat":0.0204,"sigmaPatrimoine":0.803,"separation":0.00199}
+    ajuste: {"migrations":{"depart":1.56,"arrivee":0.0301},"habitudes":{"sport":0.334,"culture":-1.05,"cultureDiplome":1.16,"velo":-0.151,"marche":0.0117,"bus":-0.0296,"ia":-0.488},"meteo":{"froid":0.181,"chaleur":0.0274,"canicule":0.00831,"hiver":0.108,"charge":0.271,"sorties":0.914},"gompertzA":{"M":0.00003858,"F":0.00002396},"classeMult":{"M":[1.24,1,0.807],"F":[1.14,1,0.879]},"fecondite":{"15-24":0.128,"25-29":0.231,"30-34":0.329,"35-39":0.222,"40-50":0.0337},"rencontre":0.00923,"achat":0.0387,"sigmaPatrimoine":0.803,"separation":0.00175}
   };
 
   root.CAL = CAL;
