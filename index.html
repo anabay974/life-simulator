@@ -66,6 +66,12 @@ td .row{display:flex;gap:6px;flex-wrap:wrap}
 @media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal}.stack td:empty{display:none}}
 .map .go3{position:absolute;right:12px;top:10px}
 @media(max-width:600px){.clock{max-width:calc(100% - 180px)}}
+/* Personnalité */
+.p-t{margin:14px 0 4px}#v3 .p-mod{border-color:var(--ink)}.p-mod{width:100%}
+.perso{margin-top:12px}.p-l{margin-bottom:12px}.p-l .note{margin:2px 0 0}.p-l label{display:flex;justify-content:space-between;color:var(--ink);font-size:15px}.p-l output{font-variant-numeric:tabular-nums}
+.p-l input{display:block;margin:0;padding:0;border:0;background:none;min-height:36px;accent-color:var(--mag);touch-action:pan-y}
+.p-b{display:flex;justify-content:space-between;gap:12px;font-size:13px}.p-b span:last-child{text-align:right}
+.p-act{display:flex;gap:8px;position:sticky;bottom:0;background:var(--panel);padding:8px 0}.p-act button{flex:1}#v3 .p-act button:not(.go){border-color:var(--line)}.perso .catch{margin:0}
 /* Vue 3D, en plein écran par-dessus la page */
 #v3{position:fixed;inset:0;z-index:50;background:#9cc4d6;overflow:hidden;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 #v3[hidden],#v3 [hidden]{display:none!important}
@@ -110,7 +116,7 @@ td .row{display:flex;gap:6px;flex-wrap:wrap}
 <header>
   <div class="wrap">
     <h1>Simulateur de société</h1>
-    <p>Prototype technique. Les habitants vivent seuls : études, travail, rencontres, couple, enfants, maladie, mort. Leurs choix mêlent chance, entourage, origine sociale, personnalité et valeurs culturelles. Chaque timeline a son propre destin, avance à une vitesse fixée au démarrage et ne peut plus être modifiée.</p>
+    <p>Prototype technique. Les habitants vivent seuls : études, travail, rencontres, couple, enfants, maladie, mort. Leurs choix mêlent chance, entourage, origine sociale, personnalité et valeurs culturelles. Chaque timeline a son propre destin, avance à une vitesse fixée au démarrage et ne revient jamais en arrière. Vous pouvez choisir un habitant et modifier sa personnalité : seule la suite de l'histoire change.</p>
     <div class="tabs" id="tabs" role="tablist"></div>
   </div>
 </header>
@@ -186,7 +192,7 @@ td .row{display:flex;gap:6px;flex-wrap:wrap}
     <h2>Ce que le modèle fait aujourd'hui</h2>
     <div class="model">
       <p><b>Hasard.</b> Chaque timeline tire au démarrage un destin secret. Le numéro de ville fixe seulement les habitants de départ ; ensuite les rencontres, les accidents, les récessions et la part de hasard de chaque décision en dépendent. Deux timelines de la même ville divergent. Le passé d'une timeline reste fixe : à la réouverture, la même histoire est rejouée jusqu'au jour courant.</p>
-      <p><b>Timeline immuable.</b> Elle est définie par sa ville, sa population, sa vitesse, son destin et son heure de départ. Le jour simulé se déduit de l'heure réelle : pas de pause, pas de modification.</p>
+      <p><b>Timeline immuable.</b> Elle est définie par sa ville, sa population, sa vitesse, son destin et son heure de départ. Le jour simulé se déduit de l'heure réelle : pas de pause, pas de retour en arrière. Seule intervention possible : modifier la personnalité d'un habitant. Elle prend effet le jour où vous la faites, est notée dans sa biographie et dans la chronique, et le passé reste intact.</p>
       <p><b>Vue 3D.</b> C'est une autre façon de regarder la même ville : elle lit la simulation sans rien y changer. Chacun va de chez soi à son lieu de journée en suivant les trottoirs, à allure normale, avec parfois des courses, une promenade au parc ou une visite chez un vrai proche ; les enfants de 3 à 10 ans vont à l'école avec un parent. Quand la timeline va vite, seule une partie des journées est donc montrée. Les horaires, les chemins, les sorties et la circulation sont une mise en scène, sans effet sur l'histoire.</p>
       <p><b>Météo dans l'histoire de la ville.</b> Le temps de chaque jour est tiré au sort selon le mois, d'après les moyennes 1991-2020 de Nantes (Météo-France), et c'est le même dans l'histoire et en 3D. Le froid pèse sur 6 % des décès, comme en France (Masselot 2023), et la chaleur sur 0,5 % hors canicule. Une canicule augmente les décès d'environ 17 % (bilan 2022), surtout chez les plus âgés, et bien plus pour les personnes sans proches ou en mauvaise santé (Bouchama 2007). Les décès sont plus nombreux en hiver, au rythme mesuré par l'INSEE. La pluie et le froid réduisent les rencontres dans le quartier. Dans une ville de quelques centaines d'habitants, une canicule passe donc le plus souvent sans décès.</p>
       <p><b>Fréquence des canicules.</b> Comptée dans les relevés quotidiens de Nantes avec les seuils de Loire-Atlantique : 7 épisodes de 2006 à 2026, soit un tous les trois ans, de 3 à 9 jours. Quatre d'entre eux datent de la seule année 2026, et on n'en comptait que 3 de 1991 à 2020 : la moyenne reste incertaine, et le réchauffement à venir n'est pas simulé.</p>
@@ -262,7 +268,7 @@ const MOIS = ['janv.', 'févr.', 'mars', 'avr.', 'mai', 'juin', 'juil.', 'août'
 const LSK = 'societe-poc-timelines-v1';
 
 const sims = new Map();           // id -> { def, S }
-let cur = null, sel = null, view = 'fiche', db = null, confirmDel = null, pending = null;
+let cur = null, sel = null, view = 'fiche', db = null, confirmDel = null, pending = null, edition = null;
 let dbIds = new Set();
 
 function dark() {
@@ -278,6 +284,7 @@ function clean(d) {
   if (!d || typeof d.id !== 'string' || !/^[a-z0-9-]{4,40}$/.test(d.id)) return null;
   const def = { id: d.id, name: String(d.name || 'Timeline').slice(0, 40), seed: n(d.seed) >>> 0, pop: Math.min(600, Math.max(20, n(d.pop) | 0)), ratio: n(d.ratio), startedAt: n(d.startedAt), demo: !!d.demo };
   if (n(d.fate) != null) def.fate = n(d.fate) >>> 0;
+  const m = E.lireModifs(d.modifs); if (m.length) def.modifs = m;
   if (!def.ratio || def.ratio <= 0 || !def.startedAt) return null;
   return def;
 }
@@ -296,7 +303,7 @@ async function reprendre(s) {
     const b = await base;
     const g = b && await new Promise(ok => { const q = b.transaction('villes').objectStore('villes').get(s.def.id); q.onsuccess = () => ok(q.result); q.onerror = () => ok(null); });
     const S = g && g.fate === s.def.fate && g.seed === s.def.seed && g.pop === s.def.pop ? E.degeler(g) : null;
-    if (S && S.day > s.S.day && S.day <= targetDay(s.def, Date.now()) && !(vue3 && cur === s.def.id)) { S.def = s.def; s.S = S; lastStats = -1; }
+    if (S && E.coherent(S, s.def) && S.day > s.S.day && S.day <= targetDay(s.def, Date.now()) && !(vue3 && cur === s.def.id)) { S.def = s.def; s.S = S; lastStats = -1; }
   } catch {}
   s.sauveJour = s.S.day; s.sauveA = Date.now(); s.attente = false;
 }
@@ -306,6 +313,16 @@ function garder(s) {
 }
 function oublier(id) { base.then(b => { if (b) b.transaction('villes', 'readwrite').objectStore('villes').delete(id); }).catch(() => {}); }
 document.addEventListener('visibilitychange', () => { if (document.hidden) for (const s of sims.values()) if (!s.def.demo && !s.attente && s.S.day - s.sauveJour > 3650) garder(s); });
+// Réunit les modifications de personnalité connues ici et celles reçues (autre onglet, autre appareil).
+// Si l'une d'elles tombe avant le jour affiché, la ville est rejouée pour la prendre en compte.
+function reunir(s, recues) {
+  const avant = (s.def.modifs || []).length, l = E.lireModifs([...(s.def.modifs || []), ...(Array.isArray(recues) ? recues : [])]);
+  if (l.length === avant) return false;
+  s.def.modifs = l;
+  if (!E.coherent(s.S, s.def)) { s.S = E.create(s.def); lastStats = -1; if (s.def.id === cur) edition = null; reprendre(s); }
+  return true;
+}
+addEventListener('storage', e => { if (e.key !== LSK) return; for (const d of lsLoad()) { const s = d && sims.get(d.id); if (s && !s.def.demo) reunir(s, d.modifs); } });
 function realDefs() { return [...sims.values()].map(s => s.def).filter(d => !d.demo); }
 function lsLoad() { try { return JSON.parse(localStorage.getItem(LSK) || '[]'); } catch { return []; } }
 function lsSave() { try { localStorage.setItem(LSK, JSON.stringify(realDefs())); } catch {} }
@@ -466,7 +483,7 @@ cv.addEventListener('click', e => {
   if (best) { select(best.id); }
 });
 
-function select(id) { sel = id; view = 'fiche'; renderSide(true); save(); }
+function select(id) { edition = null; sel = id; view = 'fiche'; renderSide(true); save(); }
 
 // ---------- Vue 3D ----------
 // La scène est dans ville3d.js ; ici : ouverture, fiche, recherche et commandes.
@@ -489,14 +506,14 @@ async function ouvrir3() {
     try {
       moteur3 = window.Ville3D.monter($('cv3'), {
         E, etiquettes: $('v3etq'), couleur: c => CLS_L[c],
-        surHabitant: id => choisir3(id), surBatiment: b => { info3 = b; sel = null; moteur3.choisir(null); plus3 = true; fiche3(); },
-        surVide: () => { if (moteur3.suivi() == null) fermerFiche3(); }, surSuivi: () => fiche3()
+        surHabitant: id => choisir3(id), surBatiment: b => { edition = null; info3 = b; sel = null; moteur3.choisir(null); plus3 = true; fiche3(); },
+        surVide: () => { if (!edition && moteur3.suivi() == null) fermerFiche3(); }, surSuivi: () => fiche3()
       });
     } catch (e) { console.error(e); msg3('Cet appareil ne peut pas afficher la 3D (WebGL indisponible).'); return; }
   }
   if (!ouvert3) return;
   msg3(''); const s = sims.get(cur); vue3 = moteur3; vue3.ville(s.S, s.def); vue3.reprendre();
-  if (sel != null) choisir3(sel); else fiche3();
+  if (sel != null) { const e = edition; choisir3(sel); if (e) { edition = e; plus3 = true; fiche3(); } } else fiche3();
   $('v3avance').hidden = vue3.synchro();
   let vu = false; try { vu = localStorage.getItem('societe-3d-aide') === '1'; } catch {}
   if (!vu) {
@@ -527,8 +544,8 @@ function image3(s, now) {
     $('v3d').textContent = SEMAINE[j % 7] + ' ' + gameDate(j) + (behind ? ' · recalcul en cours' : '');
   }
 }
-function choisir3(id) { info3 = null; plus3 = false; sel = id; view = 'fiche'; vue3.choisir(id); fiche3(); }
-function fermerFiche3() { info3 = null; sel = null; if (vue3) { vue3.suivre(null); vue3.choisir(null); } fiche3(); }
+function choisir3(id) { edition = null; info3 = null; plus3 = false; sel = id; view = 'fiche'; vue3.choisir(id); fiche3(); }
+function fermerFiche3() { edition = null; info3 = null; sel = null; if (vue3) { vue3.suivre(null); vue3.choisir(null); } fiche3(); }
 function fiche3() {
   if (!vue3) return;
   const S = sims.get(cur).S, p = sel != null ? S.byId.get(sel) : null, f = $('v3fiche');
@@ -538,7 +555,7 @@ function fiche3() {
     $('v3act').textContent = Math.floor(E.ageOf(S, p)) + ' ans · ' + (p.alive ? vue3.activite(p.id) : p.parti ? 'a quitté la ville' : 'décès : ' + p.cause);
     const suit = vue3.suivi() === p.id; $('v3suivre').textContent = suit ? 'Ne plus suivre' : 'Suivre'; $('v3suivre').hidden = !p.alive;
     $('v3plus').textContent = plus3 ? 'Réduire' : 'Voir la fiche'; $('v3plus').setAttribute('aria-expanded', plus3);
-    const jour = plus3 && p.alive ? vue3.journee(p.id) : [];
+    const jour = plus3 && p.alive && !edition ? vue3.journee(p.id) : [];
     corps3(plus3 ? (jour.length ? '<h3 class="v3-t">Sa journée en 3D</h3><ul class="log">' + jour.map(e => '<li' + (e.encours ? ' class="ici"' : '') + '><time>' + heureTxt(e.h) + '</time>' + esc(e.texte) + '</li>').join('') + '</ul>' : '') + '<div>' + ficheHtml(S, p) + '</div>' : '');
   } else if (info3) {
     const gens = ids => { const l = ids.map(id => S.byId.get(id)).filter(q => q && q.alive); return l.length ? '<div class="hits">' + l.slice(0, 40).map(q => '<button data-p="' + q.id + '">' + esc(E.nameOf(q)) + ' · ' + Math.floor(E.ageOf(S, q)) + ' ans</button>').join('') + '</div>' + (l.length > 40 ? '<p class="note">et ' + (l.length - 40) + ' autres</p>' : '') : '<p class="note">Personne.</p>'; };
@@ -556,8 +573,8 @@ function fiche3() {
 }
 function corps3(h) { const c = $('v3corps'); c.hidden = !h; if (c.dataset.h !== h) { c.innerHTML = h; c.dataset.h = h; } }
 $('v3corps').addEventListener('click', e => { const b = e.target.closest('[data-p]'); if (b) { const suit = vue3.suivi() != null, id = +b.dataset.p; choisir3(id); if (suit) vue3.suivre(id); $('v3corps').scrollTop = 0; } });
-$('v3suivre').addEventListener('click', () => { if (vue3.suivi() === sel) vue3.suivre(null); else { plus3 = false; vue3.suivre(sel); } fiche3(); $('cv3').focus({ preventScroll: true }); });
-$('v3plus').addEventListener('click', () => { plus3 = !plus3; fiche3(); });
+$('v3suivre').addEventListener('click', () => { if (vue3.suivi() === sel) vue3.suivre(null); else { plus3 = false; edition = null; vue3.suivre(sel); } fiche3(); $('cv3').focus({ preventScroll: true }); });
+$('v3plus').addEventListener('click', () => { plus3 = !plus3; edition = null; fiche3(); });
 $('v3fx').addEventListener('click', fermerFiche3);
 $('v3passant').addEventListener('click', () => { const id = vue3?.passant(); if (id != null) { choisir3(id); vue3.suivre(id); fiche3(); } });
 $('v3avance').addEventListener('click', () => { vue3?.avancerHeure(); fiche3(); });
@@ -567,7 +584,7 @@ $('v3chercher').addEventListener('click', () => rech3($('v3rech').hidden)); $('v
 $('v3q').addEventListener('input', () => { $('v3hits').innerHTML = resultats($('v3q').value); });
 $('v3hits').addEventListener('click', e => { const b = e.target.closest('[data-p]'); if (b) { rech3(false); choisir3(+b.dataset.p); vue3.suivre(+b.dataset.p); fiche3(); } });
 $('v3').addEventListener('keydown', e => {
-  if (e.key === 'Escape') { if (!$('v3rech').hidden) rech3(false); else if (sel != null || info3) fermerFiche3(); else quitter3(); return; }
+  if (e.key === 'Escape') { if (!$('v3rech').hidden) rech3(false); else if (edition) fermerEdition(); else if (sel != null || info3) fermerFiche3(); else quitter3(); return; }
   if (e.key !== 'Tab') return; // garde le focus dans la vue
   const l = [...$('v3').querySelectorAll('button,input,canvas')].filter(x => x.offsetParent), a = document.activeElement;
   if (e.shiftKey && a === l[0]) { e.preventDefault(); l[l.length - 1].focus(); } else if (!e.shiftKey && a === l[l.length - 1]) { e.preventDefault(); l[0].focus(); }
@@ -588,7 +605,64 @@ function personLink(S, id) {
   const p = S.byId.get(id); if (!p) return '';
   return '<button class="link" data-p="' + p.id + '">' + esc(E.nameOf(p)) + '</button>' + (p.alive ? '' : p.parti ? ' (parti·e)' : ' †');
 }
+// Personnalité : ce que chaque trait change dans la simulation, et ses deux extrêmes
+const TRAITS_AIDE = {
+  ouv: ['attaché|e à ses habitudes', 'curieu|x|se', 'Études, filière scientifique, sorties culturelles, usage de l\'IA, influence des proches sur les valeurs.'],
+  cons: ['spontané|e', 'organisé|e', 'Réussite des études, stabilité de l\'emploi et du couple, espérance de vie.'],
+  extra: ['réservé|e', 'sociable', 'Rencontres, vie amoureuse, sport, espérance de vie.'],
+  nevr: ['calme', 'anxieu|x|se', 'Bien-être, solidité du couple, sport, espérance de vie.'],
+  amb: ['peu ambitieu|x|se', 'ambitieu|x|se', 'Niveau d\'études et salaire.']
+};
+const pct = x => Math.round(x * 100);
+// « attaché|e » et « curieu|x|se » : accord avec le sexe de la personne
+const accord = (t, p) => t.replace(/\|x\|se/, p.sex === 'F' ? 'se' : 'x').replace(/\|e/, p.sex === 'F' ? 'e' : '');
+const motTrait = (k, v, p) => v < 35 ? accord(TRAITS_AIDE[k][0], p) : v > 65 ? accord(TRAITS_AIDE[k][1], p) : 'dans la moyenne';
+function persoHtml(p) {
+  return '<h3 class="p-t">Personnalité</h3><dl class="kv">' + Object.entries(E.REGLABLES).map(([k, l]) => '<dt>' + l + '</dt><dd>' + motTrait(k, pct(p[k]), p) + ' <span class="note">(' + pct(p[k]) + ' / 100)</span><div class="bar"><i style="width:' + pct(p[k]) + '%;background:var(--ink);opacity:.55"></i></div></dd>').join('') + '</dl>' +
+    (p.alive ? '<button class="p-mod" data-perso="ouvrir">Modifier la personnalité</button>' : '');
+}
+// L'éditeur ne dépend que des valeurs de départ : il n'est donc pas redessiné pendant qu'on déplace un curseur
+function editionHtml(p) {
+  return '<h3><span class="dot" style="background:' + clsColor(p.cls) + '"></span>' + esc(E.nameOf(p)) + '</h3><form class="perso" data-perso-form>' +
+    Object.entries(E.REGLABLES).map(([k, l]) => { const v = edition.depart[k]; return '<div class="p-l"><label for="p-' + k + '"><b>' + l + '</b><output id="p-o-' + k + '">' + v + ' / 100</output></label>' +
+      '<input type="range" id="p-' + k + '" data-trait="' + k + '" min="0" max="100" step="1" value="' + v + '" aria-describedby="p-a-' + k + '">' +
+      '<div class="p-b"><span>' + accord(TRAITS_AIDE[k][0], p) + '</span><span>' + accord(TRAITS_AIDE[k][1], p) + '</span></div><p class="note" id="p-a-' + k + '">' + TRAITS_AIDE[k][2] + '</p></div>'; }).join('') +
+    '<p class="note">Le changement compte à partir d\'aujourd\'hui dans la ville. Son passé ne bouge pas, mais la suite de l\'histoire peut changer pour tout le monde.' + (sims.get(cur).def.demo ? ' La démo n\'est pas enregistrée : ce changement sera perdu en quittant la page.' : '') + '</p>' +
+    '<p class="catch" id="p-err" role="alert"></p><div class="p-act"><button class="go" type="submit">Enregistrer</button><button type="button" data-perso="annuler">Annuler</button></div></form>';
+}
+function redessiner() { if (vue3) fiche3(); else renderSide(true); }
+function fermerEdition() {
+  edition = null; redessiner();
+  (vue3 ? $('v3corps') : $('side')).querySelector('[data-perso=ouvrir]')?.focus({ preventScroll: true });
+}
+function actionPerso(e) {
+  const b = e.target.closest('[data-perso]'); if (!b) return;
+  if (b.dataset.perso === 'annuler') { fermerEdition(); return; }
+  const s = sims.get(cur), p = s && s.S.byId.get(sel); if (!p || !p.alive) return;
+  edition = { id: p.id, depart: Object.fromEntries(Object.keys(E.REGLABLES).map(k => [k, pct(p[k])])) };
+  redessiner();
+  const c = vue3 ? $('v3corps') : $('side'); if (vue3) c.scrollTop = 0; else c.scrollIntoView({ block: 'nearest' });
+  c.querySelector('input[type=range]')?.focus({ preventScroll: true });
+}
+function enregistrerPerso(e) {
+  if (!e.target.matches('[data-perso-form]')) return; e.preventDefault();
+  const s = sims.get(cur), p = s && s.S.byId.get(sel), v = {}, dire = t => { $('p-err').textContent = t; };
+  for (const i of e.target.querySelectorAll('[data-trait]')) if (+i.value !== edition.depart[i.dataset.trait]) v[i.dataset.trait] = +i.value / 100;
+  if (!Object.keys(v).length) { fermerEdition(); return; }
+  if (!p || !p.alive) { dire('Cette personne ne vit plus dans la ville : sa personnalité ne peut plus changer.'); return; }
+  // Pendant un recalcul, le jour affiché est déjà passé : modifier maintenant réécrirait le passé
+  if (s.attente || targetDay(s.def, Date.now()) - s.S.day > Math.max(60, s.def.ratio / 1200)) { dire('L\'histoire de la ville est en cours de recalcul. Réessayez quand elle sera à jour.'); return; }
+  const n = (s.def.modifs || []).length; E.modifier(s.S, p.id, v, Date.now());
+  if ((s.def.modifs || []).length === n) { fermerEdition(); return; }
+  if (!s.def.demo) { lsSave(); if (db) { s.envoye = n + 1; db.doc('timelines/' + s.def.id).set(s.def).catch(() => {}); } }
+  fermerEdition();
+}
+for (const c of [$('side'), $('v3corps')]) {
+  c.addEventListener('click', actionPerso); c.addEventListener('submit', enregistrerPerso);
+  c.addEventListener('input', e => { const k = e.target.dataset.trait; if (k) $('p-o-' + k).textContent = e.target.value + ' / 100'; });
+}
 function ficheHtml(S, p) {
+  if (edition && edition.id === p.id) return editionHtml(p);
   const age = Math.floor(E.ageOf(S, p));
   const kids = p.children.map(id => personLink(S, id)).join(', ');
   const ties = E.tieList(S, p).filter(q => q.id !== p.partner && !p.children.includes(q.id) && !p.parents.includes(q.id)).sort((a, b) => p.ties[b.id] - p.ties[a.id]);
@@ -597,7 +671,7 @@ function ficheHtml(S, p) {
     (p.arrive ? '<dt>Installation</dt><dd>' + esc(gameDate(p.arrive)) + (p.etranger ? ', venu·e de l\'étranger' : ', venu·e d\'ailleurs en France') + '</dd>' : '') +
     '<dt>Classe</dt><dd>' + E.CLASSES[p.cls] + (p.cls !== p.clsOrig ? ' (origine ' + E.CLASSES[p.clsOrig] + ')' : '') + '</dd>' +
     '<dt>Diplôme</dt><dd>' + (p.statut === 'enfant' ? 'scolarisé·e' : E.EDU[p.edu]) + '</dd>' +
-    '<dt>Situation</dt><dd>' + esc(p.statut) + (p.statut === 'actif' ? (p.job ? ' · ' + esc(p.job) + ', ' + p.salaire.toLocaleString('fr-FR') + ' €/mois' : ' · au chômage') : '') + '</dd>' +
+    '<dt>Situation</dt><dd>' + esc(p.statut) + (p.statut === 'actif' ? (p.job ? ' · ' + esc(p.job) + ', ' + p.salaire.toLocaleString('fr-FR') + ' €/mois' : ' · au chômage') : '') + '</dd></dl>' + persoHtml(p) + '<h3 class="p-t">Sa vie</h3><dl class="kv">' +
     (p.statut !== 'enfant' && p.sport !== undefined ? '<dt>Études en sciences</dt><dd>' + (p.edu < 2 ? 'pas d\'études supérieures' : p.sciences ? 'oui' : 'non') + '</dd>' +
       '<dt>Loisirs</dt><dd>' + ([p.sport ? 'sport chaque semaine' + (p.club ? ' (en club)' : '') : '', p.culture ? 'musées et spectacles' : ''].filter(Boolean).join(', ') || 'ni sport régulier ni sorties culturelles') + '</dd>' +
       (p.alive ? (p.trajet ? '<dt>Trajet au travail</dt><dd>' + E.TRAJETS[p.trajet] + '</dd>' : '') + '<dt>Empreinte carbone</dt><dd>environ ' + Math.round(E.empreinte(S, p)) + ' tonnes par an</dd>' : '') +
@@ -609,7 +683,6 @@ function ficheHtml(S, p) {
     (kids ? '<dt>Enfants</dt><dd>' + kids + '</dd>' : '') +
     '<dt>Santé</dt><dd><div class="bar"><i style="width:' + Math.round(p.health * 100) + '%"></i></div></dd>' +
     '<dt>Bien-être</dt><dd><div class="bar"><i style="width:' + Math.round(p.happy * 100) + '%;background:var(--mag)"></i></div></dd>' +
-    Object.entries(E.TRAITS).map(([k, l]) => '<dt>' + l + '</dt><dd><div class="bar"><i style="width:' + Math.round(p[k] * 100) + '%;background:var(--ink);opacity:.55"></i></div></dd>').join('') +
     '<dt>Valeurs</dt><dd>' + (p.trad > 0.6 ? 'traditionnelles' : p.trad < 0.4 ? 'libérales' : 'modérées') + ' (' + Math.round(p.trad * 100) + ' / 100)</dd>' +
     (ties.length ? '<dt>Proches</dt><dd>' + ties.slice(0, 10).map(q => personLink(S, q.id)).join(', ') + (ties.length > 10 ? ' et ' + (ties.length - 10) + ' autres' : '') + '</dd>' : '<dt>Proches</dt><dd>personne</dd>') + '</dl>' +
     (p.choix && p.choix.length ? '<h3 style="margin:14px 0 4px">Grandes décisions</h3><ul class="log">' + p.choix.slice().reverse().map(c => '<li><time>' + esc(gameDate(c.d)) + '</time>' + esc(c.q) + ' <span class="note">(' + (c.p < 1 ? 'moins de 1' : c.p) + ' % de chances de faire ce choix' + (c.why.length ? ' ; ' + c.why.map(w => (w[1] > 0 ? 'pour : ' : 'contre : ') + w[0]).map(esc).join(', ') : '') + ')</span></li>').join('') + '</ul>' : '') +
@@ -642,8 +715,8 @@ function renderSide(force) {
 }
 $('side').addEventListener('click', e => { const b = e.target.closest('[data-p]'); if (b) select(+b.dataset.p); });
 $('vFiche').addEventListener('click', () => { view = 'fiche'; renderSide(); save(); });
-$('vChron').addEventListener('click', () => { view = 'chron'; renderSide(); save(); });
-$('vHist').addEventListener('click', () => { view = 'hist'; renderSide(); save(); });
+$('vChron').addEventListener('click', () => { view = 'chron'; edition = null; renderSide(); save(); });
+$('vHist').addEventListener('click', () => { view = 'hist'; edition = null; renderSide(); save(); });
 function resultats(texte) {
   const s = sims.get(cur), t = texte.trim().toLowerCase();
   if (!s || t.length < 2) return '';
@@ -721,7 +794,7 @@ chartRO.observe($('cmp'));
 function renderTabs() {
   $('tabs').innerHTML = [...sims.values()].map(s => '<button role="tab" data-t="' + esc(s.def.id) + '" aria-selected="' + (s.def.id === cur) + '"><span class="dot" style="background:' + (s.def.demo ? '#888' : s.color) + '"></span>' + esc(s.def.name) + '</button>').join('');
 }
-$('tabs').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (b) { cur = b.dataset.t; sel = null; lastStats = -1; renderTabs(); renderSide(); save(); } });
+$('tabs').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (b) { cur = b.dataset.t; sel = null; edition = null; lastStats = -1; renderTabs(); renderSide(); save(); } });
 
 function renderList(now) {
   const rows = [...sims.values()].map(s => {
@@ -764,7 +837,7 @@ $('form').addEventListener('submit', e => {
   const pop = Math.min(600, Math.max(20, +$('fPop').value | 0)), seed = (+$('fSeed').value >>> 0) || 1;
   if (!(ratio > 0)) { $('confirm').innerHTML = '<div class="confirm"><p>Indiquez une vitesse positive.</p></div>'; return; }
   pending = { name: $('fName').value.trim() || 'Timeline', seed, pop, ratio };
-  $('confirm').innerHTML = '<div class="confirm"><p><b>' + esc(pending.name) + '</b> · ' + esc(speedLabel(ratio)) + ' · ville ' + seed + ' · ' + pop + ' habitants.<br>Un destin sera tiré au hasard pour cette timeline. Une fois démarrée, elle avance avec le temps réel et ne peut plus être modifiée ni mise en pause.</p><button class="go" id="goYes">Démarrer maintenant</button><button id="goNo">Annuler</button></div>';
+  $('confirm').innerHTML = '<div class="confirm"><p><b>' + esc(pending.name) + '</b> · ' + esc(speedLabel(ratio)) + ' · ville ' + seed + ' · ' + pop + ' habitants.<br>Un destin sera tiré au hasard pour cette timeline. Une fois démarrée, elle avance avec le temps réel et ne peut plus être mise en pause ni ramenée en arrière.</p><button class="go" id="goYes">Démarrer maintenant</button><button id="goNo">Annuler</button></div>';
   $('goYes').focus();
 });
 $('confirm').addEventListener('click', e => {
@@ -775,7 +848,7 @@ $('confirm').addEventListener('click', e => {
     pending = null; $('confirm').innerHTML = '';
     addSim(def); lsSave();
     if (db) db.doc('timelines/' + def.id).set(def).catch(() => {});
-    ensureDemo(); cur = def.id; sel = null; lastStats = -1; renderTabs(); renderSide(); save();
+    ensureDemo(); cur = def.id; sel = null; edition = null; lastStats = -1; renderTabs(); renderSide(); save();
     $('fSeed').value = 1 + Math.floor(Math.random() * 99999);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
@@ -814,6 +887,12 @@ async function connectDb() {
       for (const doc of snapq.docs) {
         const d = doc.data(); seen.add(d && d.id);
         if (d && !sims.has(d.id)) { addSim(d); changed = true; }
+        else if (d) {
+          const s = sims.get(d.id); if (reunir(s, d.modifs)) changed = true;
+          // modification faite ici et pas encore en ligne : un seul envoi par nouvelle modification
+          const ici = (s.def.modifs || []).length;
+          if (!snapq.metadata?.fromCache && ici > E.lireModifs(d.modifs).length && s.envoye !== ici) { s.envoye = ici; db.doc('timelines/' + d.id).set(s.def).catch(() => {}); }
+        }
       }
       if (!snapq.metadata?.fromCache) {
         for (const id of dbIds) if (!seen.has(id) && sims.has(id)) { sims.delete(id); oublier(id); changed = true; }

@@ -1248,3 +1248,61 @@
 
   root.Societe = { VERSION, figer, degeler, create, step, ageOf, nameOf, tieList, hazard, empreinte, partHabitudes, TRAJETS, CAL, CLASSES, EDU, TRAITS, QUARTIERS, LIEUX, Y, M };
 })(typeof window !== 'undefined' ? window : globalThis);
+
+// Modifications de personnalité faites par le joueur.
+// Elles sont rangées dans la définition de la timeline (def.modifs) : { d: jour simulé, t: heure réelle, id, qui, v: { trait: valeur } }.
+// Chacune s'applique à son jour, jamais avant : le passé reste intact, et rejouer l'histoire redonne le même résultat.
+// Ce bloc est volontairement hors du moteur : les règles ne changent pas, donc VERSION non plus et les villes déjà sauvegardées restent valables.
+(function modifications(root) {
+  'use strict';
+  const E = root.Societe, avancer = E.step;
+  const REGLABLES = { ...E.TRAITS, amb: 'Ambition' };
+  const cle = m => m.d + ':' + m.t + ':' + m.id;
+  const ordre = (a, b) => a.d - b.d || a.t - b.t || a.id - b.id;
+  const qui = p => p.prenom + ' ' + p.nom + ' ' + p.birth; // évite de toucher quelqu'un d'autre si les règles du moteur changent un jour
+  const cent = x => Math.round(x * 100);
+
+  // Vérifie et range une liste venue du navigateur ou de la base (doublons retirés)
+  function lireModifs(l) {
+    const vus = new Map();
+    for (const m of Array.isArray(l) ? l : []) {
+      if (!m || !Number.isInteger(m.d) || m.d < 0 || !Number.isInteger(m.id) || !Number.isFinite(m.t) || typeof m.qui !== 'string' || !m.v) continue;
+      const v = {};
+      for (const k in REGLABLES) if (Number.isFinite(m.v[k])) v[k] = Math.min(1, Math.max(0, m.v[k]));
+      if (Object.keys(v).length) vus.set(cle(m), { d: m.d, t: m.t, id: m.id, qui: m.qui.slice(0, 80), v });
+    }
+    return [...vus.values()].sort(ordre);
+  }
+  // Applique les modifications arrivées à leur jour et pas encore faites
+  function appliquer(S) {
+    const l = S.def.modifs; if (!l) return;
+    const faites = S.faites || (S.faites = []);
+    while (faites.length < l.length && l[faites.length].d <= S.day) {
+      const m = l[faites.length], p = S.byId.get(m.id); faites.push(cle(m));
+      if (!p || !p.alive || qui(p) !== m.qui) continue;
+      const t = [];
+      for (const k in m.v) { t.push(REGLABLES[k].toLowerCase() + ' de ' + cent(p[k]) + ' à ' + cent(m.v[k])); p[k] = m.v[k]; }
+      p.log.push({ d: S.day, t: 'Personnalité modifiée par le joueur : ' + t.join(', ') + '.' }); if (p.log.length > 120) p.log.shift();
+      S.chron.push({ d: S.day, t: 'Le joueur modifie la personnalité de ' + E.nameOf(p) + '.', id: p.id }); if (S.chron.length > 300) S.chron.shift();
+    }
+  }
+  // Une ville est à jour si elle a vécu exactement les modifications prévues jusqu'à son jour ; sinon il faut rejouer son histoire
+  function coherent(S, def) {
+    const l = def.modifs || [], f = S.faites || [];
+    return f.length <= l.length && f.every((c, i) => c === cle(l[i])) && (f.length === l.length || l[f.length].d >= S.day);
+  }
+  // Modifie un habitant aujourd'hui. Seuls les traits vraiment changés sont gardés. Renvoie false s'il n'y a rien à faire.
+  function modifier(S, id, valeurs, t) {
+    const p = S.byId.get(id), l = S.def.modifs || [], v = {}; if (!p || !p.alive) return false;
+    if (l.length && l[l.length - 1].d > S.day) return false;
+    for (const k in REGLABLES) if (Number.isFinite(valeurs[k]) && cent(valeurs[k]) !== cent(p[k])) v[k] = valeurs[k];
+    if (!Object.keys(v).length) return false;
+    if (l.length && l[l.length - 1].d === S.day) t = Math.max(t, l[l.length - 1].t + 1);
+    S.def.modifs = lireModifs([...l, { d: S.day, t, id, qui: qui(p), v }]);
+    appliquer(S);
+    return true;
+  }
+  function step(S) { appliquer(S); avancer(S); }
+
+  Object.assign(E, { step, REGLABLES, modifier, lireModifs, coherent });
+})(typeof window !== 'undefined' ? window : globalThis);
