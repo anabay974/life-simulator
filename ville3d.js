@@ -88,10 +88,13 @@
       nx /= l; ny /= l; nz /= l;
       for (let i = 1; i < pts.length - 1; i++) for (const q of [pts[0], pts[i], pts[i + 1]]) { s.p.push(q[0], q[1], q[2]); s.n.push(nx, ny, nz); s.c.push(c.r, c.g, c.b); s.m.push(mt); }
     }
+    const foule = root.Foule3D();
+    const gene = (y, haut) => y < 1.7 && haut > 0.28 && haut - y > 0.1; // à hauteur de corps : on ne passe pas au travers
     const rects = []; // emprises au sol, pour savoir où poussent les brins d'herbe
     function boite(cx, y, cz, w, h, d, couleur, toit) {
       const s = secteur(cx, cz), c = col(couleur), x0 = cx - w / 2, x1 = cx + w / 2, z0 = cz - d / 2, z1 = cz + d / 2, Y = y + h;
       if (y < 0.7) rects.push({ x0, z0, x1, z1, y: h < 0.7 && Y < 0.75 ? Y : 9, c, herbe: h < 0.7 && c.mt === MAT.HERBE });
+      if (gene(y, Y)) foule.rect(x0, x1, z0, z1);
       face(s, [[x0, y, z1], [x1, y, z1], [x1, Y, z1], [x0, Y, z1]], c);
       face(s, [[x1, y, z0], [x0, y, z0], [x0, Y, z0], [x1, Y, z0]], c);
       face(s, [[x1, y, z1], [x1, y, z0], [x1, Y, z0], [x1, Y, z1]], c);
@@ -126,6 +129,7 @@
     }
     function tube(cx, y, cz, r0, r1, h, n, couleur) {
       const s = secteur(cx, cz), c = col(couleur), Y = y + h, haut = [];
+      if (gene(y, Y)) foule.rond(cx, cz, y < 0.5 ? r0 : Math.max(r0, r1));
       for (let i = 0; i < n; i++) {
         const a = i / n * 6.28318, b = (i + 1) / n * 6.28318;
         const A = [cx + Math.sin(a) * r0, y, cz + Math.cos(a) * r0], B = [cx + Math.sin(b) * r0, y, cz + Math.cos(b) * r0];
@@ -406,6 +410,12 @@
     }
     secteurs.clear();
 
+    // ---------- Ce que les passants contournent, en plus des murs et du mobilier ----------
+    for (const a of arbres) foule.rond(a.x, a.z, a.pin ? 1.15 * a.t : 0.27 * a.t); for (const a of palmiers) foule.rond(a.x, a.z, 0.26 * a.t);
+    for (const b of buissons) foule.rond(b.x, b.z, 0.75 * b.t); for (const [x, z] of lampes) foule.rond(x, z, 0.17);
+    for (const v of voitures) { const c = Math.abs(Math.cos(v.a)) > 0.7; foule.rect(v.x - (c ? 0.95 : 2.15), v.x + (c ? 0.95 : 2.15), v.z - (c ? 2.15 : 0.95), v.z + (c ? 2.15 : 0.95)); }
+    for (const l of [...lots, ...Object.values(lieux)]) l.ote = foule.degager(l.dx, l.dz, 0.3) + foule.degager(l.gx, l.gz, 0.3);
+
     // ---------- Voiliers ----------
     const voiliers = [[cote + 90, 90], [cote + 150, 330], [cote + 70, 420], [cote + 210, 190]].map(([x, z], i) => {
       const g = new T.Group(), m = (geo, c, px, py, pz) => { const o = new T.Mesh(geo, new T.MeshLambertMaterial({ color: c, side: T.DoubleSide, flatShading: true })); o.position.set(px, py, pz); g.add(o); };
@@ -546,7 +556,7 @@
       for (const [cx, cz, a0] of [[x1 - R, z0 + R, 0], [x1 - R, z1 - R, 1], [x0 + R, z1 - R, 2], [x0 + R, z0 + R, 3]]) for (let k = 0; k <= 5; k++) { const a = (a0 + k / 5) * Math.PI / 2; pts.push([cx + Math.sin(a) * R, cz - Math.cos(a) * R]); }
       if (!horaire) pts.reverse();
       const v = { pts, i: Math.floor(hash(i * 29) * 24), x: 0, z: 0, dx: 1, dz: 0, v: 0, vmax: 7 + hash(i * 31) * 2.5, camion: i % 5 === 4, c: [0xd8dde0, 0xb8332f, 0x2d6ea3, 0xe0b23c, 0x4c8a5b, 0x2f3a42][i % 6], attente: 0 };
-      [v.x, v.z] = pts[v.i]; roulantes.push(v);
+      [v.x, v.z] = pts[v.i]; v.long = v.camion ? 2.35 : 2.1; roulantes.push(v); foule.vehicules.push(v);
     }
     const nR = roulantes.length, matPhare = new T.MeshBasicMaterial({ color: 0xffffff }), matFeu = new T.MeshBasicMaterial({ color: 0xc02020 });
     const cars = roulantes.filter(v => !v.camion), camions = roulantes.filter(v => v.camion); // une forme par type de véhicule
@@ -669,7 +679,7 @@
 
     function creer(p) {
       const o = hash(p.id * 3 + 1), o2 = hash(p.id * 7 + 4), o3 = hash(p.id * 11 + 9);
-      return { p, id: p.id, o, o2, o3, lot: null, dest: null, but: null, prog: [], seg: null, cle: '', vitSeg: 1.3, ecart: 0, etat: 'la', dehors: false, x: 0, z: 0, rx: 0, rz: 0, cap: o * 6, pts: [], i: 0, de: null, phase: o * 6, anim: 0, pause: 0, cible: null, vu: false,
+      return { p, id: p.id, o, o2, o3, lot: null, dest: null, but: null, prog: [], seg: null, cle: '', vitSeg: 1.3, ecart: 0, etat: 'la', dehors: false, x: 0, z: 0, rx: 0, rz: 0, cap: o * 6, pts: [], i: 0, de: null, phase: o * 6, anim: 0, pause: 0, cible: null, vu: false, fx: 0, fz: 0, ux: 0, uz: 1, vit2: 0, vise: 0, retard: 0, force: 0, file: 0, rayon: 0.25, groupe: p.id,
         peau: [0xf2cdb0, 0xe5b48f, 0xc98f68, 0x9a6546, 0x6e4631][Math.floor(hash(hashTxt(p.nom)) * 5)], cheveux: [0x2a201b, 0x4a3324, 0x7a4f2d, 0xb98a4a, 0x8c3f22][Math.floor(hash(hashTxt(p.nom) + (o2 < 0.3 ? 5 : 1)) * 5)], pantalon: [0x2f3b4d, 0x4a4a4f, 0x6a5a48, 0x38506e, 0x23282e][Math.floor(o3 * 5)] };
     }
     function majIdentite(a) { // relit l'état de la simulation : âge, logement, activité
@@ -678,7 +688,7 @@
       a.vit = (age < 10 ? 1.2 : age > 70 ? 1.05 : 1.38) * (0.92 + a.o3 * 0.16);
       // La teinte du haut dit la classe sociale, avec des nuances
       a.haut = new T.Color(opts.couleur(p.cls)).offsetHSL((a.o - 0.5) * 0.03, -0.14 - a.o2 * 0.16, (a.o3 - 0.45) * 0.2).getHex(); a.poil = age > 62 ? 0xd5d3cd : age > 50 && a.o < 0.5 ? 0x8d8a85 : a.cheveux;
-      a.modele = null; a.lot = lot; a.nuit = deNuit(a); a.dest = a.nuit ? lieux[p.job] : dest; a.parc = p.statut === 'retraité' && hash(p.id * 5 + 2) < 0.5;
+      a.modele = null; a.rayon = 0.15 + 0.11 * Math.min(1, a.taille); a.lot = lot; a.nuit = deNuit(a); a.dest = a.nuit ? lieux[p.job] : dest; a.parc = p.statut === 'retraité' && hash(p.id * 5 + 2) < 0.5;
       a.fragile = age > 66 || p.health < 0.45; // supporte mal le froid et la chaleur
       a.tolerance = clamp(0.1 + 0.35 * p.ouv + 0.25 * p.extra - 0.25 * p.nevr - (a.fragile ? 0.12 : 0), 0.02, 0.6);
       a.parapluie = age >= 11 && hash(p.id * 23 + dateScene) < (0.3 + 0.5 * p.cons + (age > 50 ? 0.12 : 0)) * (temps3.m.vent ? 0.5 : 1); // les plus prévoyants y pensent
@@ -804,7 +814,9 @@
       if (w.pluie > 0.15) k = groupe ? 1.12 : a.parapluie || a.age > 68 ? 1.1 : 1.45;
       if (w.sol > 0.3) k *= 0.88; if (w.temp > 31) k *= groupe ? 0.92 : a.fragile ? 0.78 : 0.92; return k;
     };
-    const point = (a, z) => ({ x: lerp(z.x0, z.x1, Math.random()), z: lerp(z.z0, z.z1, Math.random()) });
+    const dansZone = z => ({ x: lerp(z.x0, z.x1, Math.random()), z: lerp(z.z0, z.z1, Math.random()) });
+    const degage = (x, z, q) => { const l = Math.hypot(q.x - x, q.z - z), n = Math.ceil(l / 0.5); for (let i = 1; i <= n; i++) if (!foule.libre(x + (q.x - x) * i / n, z + (q.z - z) * i / n, 0.3)) return false; return true; };
+    function point(a, z, dela) { let q; for (let i = 0; i < 12; i++) { q = dansZone(z); if (foule.libre(q.x, q.z, 0.32) && (!dela || degage(a.x, a.z, q))) return q; } return dela ? null : q; }
     function partir(a, seg) {
       const but = seg.site; a.seg = seg; a.vitSeg = seg.vit || a.vit; a.ecart = seg.ecart ?? (a.o - 0.5) * 1.7;
       const de = a.etat === 'marche' ? (() => { const q = a.pts[a.i]; return q.k === 'd' ? { k: 'd', site: q.site } : { k: q.k, x: a.x, z: a.z, r: q.r, s: q.s }; })() : { k: 'd', site: a.but };
@@ -816,7 +828,7 @@
       if (dep && ecoule < duree(dep, but, seg.vit, seg.idr)) {
         a.but = dep; a.x = dep.dx; a.z = dep.dz; partir(a, seg); avancer(a, ecoule * a.vitSeg);
       } else { enPlace(a); const q = a.dehors ? point(a, but.zone) : { x: but.dx, z: but.dz }; a.x = q.x; a.z = q.z; }
-      a.rx = a.x; a.rz = a.z;
+      a.rx = a.x; a.rz = a.z; a.fx = a.fz = 0; if (a.etat === 'marche' || a.dehors) foule.sortir(a, a.rayon || 0.25);
     }
     function avancer(a, d) {
       while (d > 0 && a.i < a.pts.length) {
@@ -929,31 +941,51 @@
       return true;
     }
 
+    let nPas = 0; const presents = [], sorties = [];
     function habitants(dt) {
       for (const n in corps) corps[n].count = 0;
-      perso?.debut(); pieds.count = 0; cercles();
+      perso?.debut(); pieds.count = 0; cercles(); presents.length = sorties.length = 0; nPas++;
+      // 1. Où chacun veut aller
       for (const a of agents.values()) {
         const v = a.prog[etape(a)];
         if (v.site !== a.but) partir(a, v); else if (v !== a.seg) { a.seg = v; if (a.etat === 'la') enPlace(a); }
-        let bouge = 0, ox = 0, oz = 0;
+        if (!a.vu && (a.etat === 'marche' || a.dehors)) { // à la porte, on sort l'un après l'autre
+          if (!sansCollision && a.file < 6 && (foule.occupe(a.x, a.z, 0.55) || sorties.some(q => Math.hypot(q.x - a.x, q.z - a.z) < 0.55))) { a.file += dt; a.rx = a.x; a.rz = a.z; continue; }
+          a.file = 0; sorties.push({ x: a.x, z: a.z });
+        }
+        let bouge = 0, ox = 0, oz = 0, ux = a.ux, uz = a.uz, reste = 9, large = 1.9; const deja = a.vu;
         if (a.etat === 'marche') {
-          const q = a.pts[a.i]; bouge = a.vitSeg * allure(a); avancer(a, bouge * dt);
-          if (q.k === 'h') oz = a.ecart; else if (q.k === 'v') ox = a.ecart;
+          const q = a.pts[a.i]; bouge = a.vitSeg * allure(a); const dx = q.x - a.x, dz = q.z - a.z, l = Math.hypot(dx, dz); if (l > 0.02) { ux = dx / l; uz = dz / l; } reste = l + (a.i < a.pts.length - 1 ? 0.6 : 0.1);
+          avancer(a, bouge * dt); if (q.k === 'h') oz = a.ecart; else if (q.k === 'v') ox = a.ecart;
         } else if (a.dehors) { // flâne dans la cour, sur le parvis ou au jardin
-          if (a.cible) { const dx = a.cible.x - a.x, dz = a.cible.z - a.z, l = Math.hypot(dx, dz), v = a.cible.fin ? 1.9 : 0.8, d = v * dt; if (l <= d) { if (a.cible.fin) a.dehors = false; a.cible = null; a.pause = 5 + Math.random() * 16; } else { a.x += dx / l * d; a.z += dz / l * d; bouge = v; } }
-          else if ((a.pause -= dt) < 0) a.cible = veutDehors(a) ? point(a, a.but.zone) : { x: a.but.dx, z: a.but.dz, fin: true };
+          if (a.cible) { const dx = a.cible.x - a.x, dz = a.cible.z - a.z, l = Math.hypot(dx, dz), v = a.cible.fin ? 1.9 : 0.8, d = v * dt; if (l > 0.02) { ux = dx / l; uz = dz / l; } reste = l; large = 3; if (l <= d) { if (a.cible.fin) a.dehors = false; a.cible = null; a.pause = 5 + Math.random() * 16; } else { a.x += dx / l * d; a.z += dz / l * d; bouge = v; } }
+          else if ((a.pause -= dt) < 0) { a.cible = veutDehors(a) ? point(a, a.but.zone, true) : { x: a.but.dx, z: a.but.dz, fin: true }; if (!a.cible) a.pause = 2; }
           if (temps3.pluie > 0.15 && !a.cible?.fin && Math.random() < dt * 0.6 && !veutDehors(a)) a.cible = { x: a.but.dx, z: a.but.dz, fin: true }; // file se mettre à l'abri
         }
-        a.vu = a.etat === 'marche' || a.dehors; if (!a.vu) { a.x = a.rx = a.but.dx; a.z = a.rz = a.but.dz; a.pause -= dt; if (a.pause < -20) { a.pause = 0; enPlace(a); } continue; }
-        const f = 1 - Math.exp(-dt * 5), nx = a.rx + (a.x + ox - a.rx) * f, nz = a.rz + (a.z + oz - a.rz) * f, dx = nx - a.rx, dz = nz - a.rz;
-        if (bouge && Math.hypot(dx, dz) > dt * 0.15) { let e = Math.atan2(dx, dz) - a.cap; e = Math.atan2(Math.sin(e), Math.cos(e)); a.cap += e * (1 - Math.exp(-dt * 7)); }
-        a.rx = nx; a.rz = nz; a.anim += ((bouge ? 1 : 0) - a.anim) * (1 - Math.exp(-dt * 8));
-        a.phase += dt * (bouge || 0.6) * 4.6 / a.taille; a.pasV = bouge;
+        a.vu = a.etat === 'marche' || a.dehors; if (!a.vu) { a.x = a.rx = a.but.dx; a.z = a.rz = a.but.dz; a.fx = a.fz = 0; a.vit2 = 0; a.pause -= dt; if (a.pause < -20) { a.pause = 0; enPlace(a); } continue; }
+        if (!deja) a.force = 0;
+        a.ux = ux; a.uz = uz; a.vit2 = bouge; a.groupe = a.seg.idr ?? a.id; a.pasV = bouge; const bx = a.x + ox, bz = a.z + oz; // (fx, fz) : écart en cours, il change en douceur, aussi dans les virages
+        // 2. De combien s'écarter pour passer, réévalué une image sur trois
+        if (!bouge) a.vise = 0; else if (sansCollision) a.vise = 0; else if ((nPas + a.id) % 3 === 0) { const e = foule.ecart(a, bx, bz, ux, uz, a.rayon, large, bouge, reste, (a.fx - ox) * uz - (a.fz - oz) * ux); if (e !== null) a.vise = e; }
+        const ex = ox + uz * a.vise - a.fx, ez = oz - ux * a.vise - a.fz, el = Math.hypot(ex, ez), pas = Math.min(el, dt * (bouge ? 0.95 * Math.max(1, bouge) : 0.6)); if (el > 1e-4) { a.fx += ex / el * pas; a.fz += ez / el * pas; }
+        a.ax = a.rx; a.az = a.rz; const tx = a.x + a.fx, tz = a.z + a.fz, f = 1 - Math.exp(-dt * 5);
+        a.retard = Math.hypot(tx - a.rx, tz - a.rz) > 1.6 && deja ? a.retard + dt : 0; if (a.retard > 1.5) a.force = 1.5; a.force = Math.max(0, a.force - dt); // vraiment coincé : on le laisse rejoindre son trajet
+        const dl = Math.hypot(tx - a.rx, tz - a.rz) * f, fr = deja && !sansCollision ? f * Math.min(1, dt * (bouge * 1.5 + 0.8) / (dl || 1)) : f; // il presse le pas pour rattraper son retard, sans glisser
+        a.rx += (tx - a.rx) * fr; a.rz += (tz - a.rz) * fr; presents.push(a);
+      }
+      // 3. Personne ne traverse personne, ni les murs, ni le mobilier
+      if (!sansCollision) foule.separer(presents);
+      for (const a of presents) {
+        const dx = a.rx - a.ax, dz = a.rz - a.az, l = Math.hypot(dx, dz), bouge = a.vit2;
+        if (!bouge && l > 1e-4 && !sansCollision) { a.x = a.rx; a.z = a.rz; a.fx = a.fz = 0; } // arrêté puis bousculé : il reste où il est
+        if (bouge && l > dt * 0.15) { let e = Math.atan2(dx, dz) - a.cap; e = Math.atan2(Math.sin(e), Math.cos(e)); a.cap += e * (1 - Math.exp(-dt * 7)); }
+        a.anim += ((bouge ? 1 : 0) - a.anim) * (1 - Math.exp(-dt * 8)); a.phase += dt * (bouge || 0.6) * 4.6 / a.taille;
         dessiner(a, dt);
       }
       perso?.fin(); pieds.instanceMatrix.needsUpdate = true;
       for (const n in corps) { corps[n].instanceMatrix.needsUpdate = true; corps[n].instanceColor.needsUpdate = true; }
     }
+    let sansCollision = false; // pour comparer avant / après
     const BONNETS = [0xc9452f, 0x2f5d6b, 0xe8e2d4, 0x5d4a6b, 0x3c3f45], TOILES = [0x23282e, 0xc9452f, 0x2d6ea3, 0xe0b23c, 0x4c8a5b, 0x5d4a6b];
     function dessiner(a, dt) {
       const dist = Math.hypot(a.rx - cam.position.x, cam.position.y, a.rz - cam.position.z);
@@ -1242,7 +1274,7 @@
         jourBase = jourN + (n < h ? 1 : 0);
         ancre = Date.now() - hor.secondes(n) * 1000; caler(); synchroniser(true);
       },
-      _debug: { get S() { return S; }, get def() { return def; }, temps3, forcer(o) { Object.assign(temps3.m, o); for (const a of agents.values()) a.cle = ''; synchroniser(true); }, aller(d, h) { dateScene = d - 1; dateDe = -1; ancre = Date.now() - hor.secondes(h) * 1000; jourBase++; caler(); dateDe = jourN; dateScene = d; nouveauJour(); synchroniser(true); }, voitures: roulantes, get liste() { return [...agents.values()]; }, V, solides, lots, lieux, rendu, get t() { return t; }, get qualite() { return qualite; }, HZ, VX, PAS }
+      _debug: { foule, set sansCollision(v) { sansCollision = v; }, avancerFoule(dt) { ancre -= dt * 1000; caler(); habitants(dt); circulation(dt); }, get S() { return S; }, get def() { return def; }, temps3, forcer(o) { Object.assign(temps3.m, o); for (const a of agents.values()) a.cle = ''; synchroniser(true); }, aller(d, h) { dateScene = d - 1; dateDe = -1; ancre = Date.now() - hor.secondes(h) * 1000; jourBase++; caler(); dateDe = jourN; dateScene = d; nouveauJour(); synchroniser(true); }, voitures: roulantes, get liste() { return [...agents.values()]; }, V, solides, lots, lieux, rendu, get t() { return t; }, get qualite() { return qualite; }, HZ, VX, PAS }
     };
   }
 

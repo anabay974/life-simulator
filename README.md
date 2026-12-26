@@ -36,6 +36,7 @@ Aucune installation : ouvrir `index.html` dans un navigateur (ou servir le dossi
 - `personnages3d.js` : chargement et animation des habitants de la vue 3D.
 - `personnages/` : 39 personnages et leurs mouvements, tirés de la bibliothèque [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) (licence MIT, © Microsoft, texte joint), allégés pour le navigateur.
 - `ville3d.js` : vue 3D (ville, trajets, caméra). Utilise [three.js](https://threejs.org) r159, téléchargé à l'ouverture de la vue ; il faut donc une connexion pour la 3D.
+- `foule3d.js` : déplacements à pied de la vue 3D ; les passants contournent les obstacles et les voitures arrêtées, et s'évitent entre eux.
 - `index.html` : interface (carte, fiche individu, chronique, histoire, statistiques, gestion des timelines, sources).
 
 ## Calibration
