@@ -36,8 +36,20 @@
     const u = {
       uBruit: { value: bruit }, uTemps: { value: 0 }, uVent: { value: 0 }, uNeige: { value: 0 }, uMouille: { value: 0 }, uNuit: { value: 0 }, uCouvert: { value: 0.2 }, uJour: { value: 1 }, uNu: { value: 0 }, uAube: { value: 0 }, uDegage: { value: 1 },
       uHaut: { value: new T.Color() }, uBas: { value: new T.Color() }, uSoleil: { value: new T.Vector3(0, 1, 0) }, uLune: { value: new T.Vector3(0, 1, 0) }, uEclat: { value: new T.Color() },
-      uSol: { value: null }, uCadre: { value: new T.Vector4(0, 0, 1, 1) }
+      uSol: { value: null }, uCadre: { value: new T.Vector4(0, 0, 1, 1) },
+      uPhotoC: { value: null }, uPhotoN: { value: null }, uPhoto: { value: 0 }
     };
+    // Photos de vraies matières (Poly Haven et ambientCG, domaine public), une couche par matière. Chaque photo est ramenée à une
+    // moyenne neutre : elle apporte le grain et les défauts, la ville garde ses couleurs. Sans elles, le dessin calculé suffit.
+    const couches = (o, n, srgb) => { const t = new T.DataArrayTexture(o, n, n, o.length / n / n / 4); t.colorSpace = srgb ? T.SRGBColorSpace : T.NoColorSpace; t.wrapS = t.wrapT = T.RepeatWrapping; t.magFilter = T.LinearFilter; t.minFilter = T.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 8; t.needsUpdate = true; return t; };
+    u.uPhotoC.value = couches(new Uint8Array([137, 137, 137, 255]), 1, true); u.uPhotoN.value = couches(new Uint8Array([128, 128, 255, 255]), 1, false);
+    async function photos() {
+      const lire = async f => {
+        const r = await fetch('matieres/' + f); if (!r.ok) throw new Error(f); const b = await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none' });
+        const c = document.createElement('canvas'); c.width = b.width; c.height = b.height; const g = c.getContext('2d', { willReadFrequently: true }); g.drawImage(b, 0, 0); return [new Uint8Array(g.getImageData(0, 0, c.width, c.height).data.buffer), c.width];
+      };
+      try { const [c, n] = await Promise.all([lire('couleurs.webp'), lire('reliefs.webp')]); u.uPhotoC.value = couches(c[0], c[1], true); u.uPhotoN.value = couches(n[0], n[1], false); u.uPhoto.value = 1; } catch {}
+    }
     const CIEL = 'vec3 cielVers(vec3 r){vec3 c=mix(uBas,uHaut,pow(clamp(r.y,0.,1.),.5));return mix(c,uBas*vec3(.42,.44,.4),smoothstep(.02,-.25,r.y));}\n';
 
     // Rendu des couleurs : hautes lumières douces, ombres profondes sans être bouchées
@@ -62,7 +74,7 @@
         if (o.absolu) s.vertexShader = s.vertexShader.replace('#include <color_vertex>', 'vColor = color;\n#ifdef USE_INSTANCING_COLOR\nif (min(color.r, min(color.g, color.b)) > .99) vColor = instanceColor;\n#endif');
         let f = s.fragmentShader;
         if (o.feuille) f = f.replace('#include <normal_fragment_begin>', T.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'));
-        f = f.replace('#include <color_fragment>', '#include <color_fragment>\n' + (v ? VILLE : '') + (o.feuille ? 'if (length(vViewPosition) < uDegage * (.8 + .4 * hache(gl_FragCoord.xy))) discard;' : '') + (o.caduc ? 'if (uNu > .01 && texture2D(uBruit, vMonde.xz * .53 + vMonde.y * vec2(.37, .61)).g < uNu * .72 + .02) discard;' : '') + `
+        f = f.replace('#include <color_fragment>', '#include <color_fragment>\n' + (v ? VILLE : o.ecorce ? ECORCE : '') + (o.feuille ? 'if (length(vViewPosition) < uDegage * (.8 + .4 * hache(gl_FragCoord.xy))) discard;' : '') + (o.caduc ? 'if (uNu > .01 && texture2D(uBruit, vMonde.xz * .53 + vMonde.y * vec2(.37, .61)).g < uNu * .72 + .02) discard;' : '') + `
           float hautN = normalize(vNorm).y, clair = dot(diffuseColor.rgb, vec3(.33));
           float blanc = uNeige * smoothstep(.3, .72, hautN + (texture2D(uBruit, vMonde.xz * .09).r - .5) * .5) * (.45 + .55 * smoothstep(.02, .1, clair));
           diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.84, .88, .94), blanc);
@@ -83,39 +95,54 @@
           #include <opaque_fragment>`);
         // Brume dorée du côté du soleil
         f = f.replace('#include <fog_fragment>', `float bru = smoothstep(fogNear, fogFar, vFogDepth); { float so = max(0., dot(normalize(vMonde - cameraPosition), uSoleil)); gl_FragColor.rgb = mix(gl_FragColor.rgb, fogColor + uEclat * (pow(so, 5.) * .1 + pow(so, 24.) * .16), bru); }`);
-        s.fragmentShader = 'varying float vMat;varying vec3 vMonde,vNorm;uniform float uTemps,uNeige,uMouille,uNuit,uCouvert,uJour,uNu,uDegage;uniform sampler2D uBruit,uSol;uniform vec4 uCadre;uniform vec3 uHaut,uBas,uSoleil,uEclat;\n' + CIEL + HACHE + f;
+        if (v || o.ecorce) f = f.replace('#include <normal_fragment_maps>', 'if (relief.z > 0.) normal = normalize(mat3(viewMatrix) * (N0 + (axeU * relief.x + axeV * relief.y) * (1. - smoothstep(25., 90., loin))));');
+        s.fragmentShader = 'precision highp sampler2DArray;uniform sampler2DArray uPhotoC,uPhotoN;uniform float uPhoto;varying float vMat;varying vec3 vMonde,vNorm;uniform float uTemps,uNeige,uMouille,uNuit,uCouvert,uJour,uNu,uDegage;uniform sampler2D uBruit,uSol;uniform vec4 uCadre;uniform vec3 uHaut,uBas,uSoleil,uEclat;\n' + CIEL + HACHE + f;
       };
-      mat.customProgramCacheKey = () => 'm' + [o.balance, o.vernis, o.feuille, o.ville, o.caduc, o.absolu].join(); return mat;
+      mat.customProgramCacheKey = () => 'm' + [o.balance, o.vernis, o.feuille, o.ville, o.caduc, o.absolu, o.ecorce].join(); return mat;
     }
+    const ECORCE = `vec3 N0 = normalize(vNorm), Pm = vMonde, relief = vec3(0.); float loin = length(vViewPosition); bool parX = abs(N0.x) > abs(N0.z);
+      vec2 uv = vec2(parX ? Pm.z : Pm.x, Pm.y); vec3 axeU = parX ? vec3(0., 0., 1.) : vec3(1., 0., 0.), axeV = vec3(0., 1., 0.);
+      { vec3 q = vec3(uv.x, -uv.y, 7.); q.xy /= 1.1; diffuseColor.rgb *= mix(vec3(1.), texture(uPhotoC, q).rgb * 4., uPhoto); relief = vec3((texture(uPhotoN, q).xy * 2. - 1.) * 1.5 * uPhoto, 1.); }`;
     const HACHE = 'float hache(vec2 p){p=fract(p*vec2(.1031,.1130));p+=dot(p,p.yx+33.33);return fract((p.x+p.y)*p.x);}\n';
     // Matières de la ville. uv suit la surface en mètres ; « net » efface le détail quand il devient plus petit qu'un pixel.
-    const VILLE = `
+    const PHOTO = `
+      vec3 relief = vec3(0.), axeU = vec3(1., 0., 0.), axeV = vec3(0., 1., 0.);
+      // Deux tirages décalés, mélangés par grandes taches, pour que la répétition ne se voie pas
+      #define PHOTO(c, m, force, bosse) { vec2 q1 = vec2(uv.x, -uv.y) / m, q2 = q1 * .83 + vec2(.37, .61); float me = smoothstep(.35, .65, bg.g * .3 + bg.r * .7); \
+        vec3 d = mix(texture(uPhotoC, vec3(q1, c)).rgb, texture(uPhotoC, vec3(q2, c)).rgb, me) * 4.; c0 *= mix(vec3(1.), d, uPhoto * force); \
+        vec2 r2 = mix(texture(uPhotoN, vec3(q1, c)).xy, texture(uPhotoN, vec3(q2, c)).xy, me) * 2. - 1.; relief = vec3(r2 * bosse * uPhoto, 1.); }
+      #define PHOTO1(c, m, force, bosse) { vec3 q1 = vec3(vec2(uv.x, -uv.y) / m, c); c0 *= mix(vec3(1.), texture(uPhotoC, q1).rgb * 4., uPhoto * force); relief = vec3((texture(uPhotoN, q1).xy * 2. - 1.) * bosse * uPhoto, 1.); }
+      `;
+    const VILLE = PHOTO + `
       vec3 N0 = normalize(vNorm), Pm = vMonde; float id = floor(vMat + .5), loin = length(vViewPosition);
       vec2 tg = normalize(vec2(N0.z, -N0.x) + vec2(1e-4, 0.));
       vec2 uv = abs(N0.y) > .93 || id == 9. ? Pm.xz : vec2(dot(Pm.xz, tg), Pm.y / sqrt(max(.05, 1. - N0.y * N0.y)));
       float px = max(length(dFdx(uv)), length(dFdy(uv)));
       vec4 bg = texture2D(uBruit, uv * .035 + .13), bf = texture2D(uBruit, uv * .31), bt = texture2D(uBruit, Pm.xz * .0045 + .4);
-      vec3 c0 = diffuseColor.rgb;
+      vec3 c0 = diffuseColor.rgb; bool sol0 = abs(N0.y) > .93 || id == 9.; axeU = sol0 ? vec3(1., 0., 0.) : vec3(tg.x, 0., tg.y); axeV = sol0 ? vec3(0., 0., 1.) : normalize(cross(N0, axeU)); if (axeV.y < 0.) axeV = -axeV;
       if (id == 0.) { // enduit : nuances, coulures, pied de mur plus sombre
         c0 *= .9 + .2 * bg.r + .08 * (bf.g - .5);
         if (abs(N0.y) < .3) c0 *= 1. - .09 * smoothstep(.4, .85, texture2D(uBruit, uv * vec2(.16, .012)).r);
+        PHOTO(0., 3.6, .75, 1.)
+        if (abs(N0.y) < .3) { c0 = mix(c0, c0 * vec3(.62, .6, .55), smoothstep(1.5, .0, Pm.y + bf.r * 1.6 - .6) * .55); // éclaboussures au pied
+          if (Pm.y < .62 && Pm.y > .19 && dot(diffuseColor.rgb, vec3(.33)) > .09) { c0 = mix(c0, vec3(.4, .375, .34), .55); PHOTO1(8., 1.9, 1., 1.3) } }
       } else if (id == 2.) { // briques
-        vec2 b = vec2(uv.x / .44, uv.y / .15); b.x += .5 * mod(floor(b.y), 2.); vec2 fb = fract(b); float net = 1. - smoothstep(.05, .14, px);
+        vec2 b = vec2(uv.x / .44, uv.y / .15); b.x += .5 * mod(floor(b.y), 2.); vec2 fb = fract(b); float net = (1. - smoothstep(.05, .14, px)) * (1. - uPhoto);
         float joint = 1. - smoothstep(.0, .05, min(fb.x, 1. - fb.x)) * smoothstep(.0, .13, min(fb.y, 1. - fb.y));
-        c0 *= .88 + .24 * bg.r; vec3 br = c0 * (.78 + .42 * hache(floor(b))); br = mix(br, vec3(.52, .47, .41), joint * .6); c0 = mix(c0, br, net);
+        c0 *= .88 + .24 * bg.r; vec3 br = c0 * (.78 + .42 * hache(floor(b))); br = mix(br, vec3(.52, .47, .41), joint * .6); c0 = mix(c0, br, net); c0 *= mix(1., 1.3, uPhoto); PHOTO1(1., 1.05, .72, 1.3)
       } else if (id == 3.) { // tuiles : rangs qui se recouvrent, mousse par endroits
-        vec2 b = vec2(uv.x / .34, uv.y / .38); b.x += .5 * mod(floor(b.y), 2.); vec2 fb = fract(b); float net = 1. - smoothstep(.08, .24, px);
+        vec2 b = vec2(uv.x / .34, uv.y / .38); b.x += .5 * mod(floor(b.y), 2.); vec2 fb = fract(b); float net = (1. - smoothstep(.08, .24, px)) * (1. - uPhoto);
         float onde = .72 + .34 * sin(fb.x * 3.1416), rang = mix(1.08, .62, smoothstep(.72, 1., fb.y));
-        c0 *= .8 + .42 * bg.r; c0 *= mix(1., onde * rang * (.82 + .36 * hache(floor(b))), net); c0 = mix(c0, c0 * vec3(.75, .86, .62), smoothstep(.6, .85, bf.r) * .5);
+        c0 *= .8 + .42 * bg.r; c0 *= mix(1., onde * rang * (.82 + .36 * hache(floor(b))), net); c0 = mix(c0, c0 * vec3(.75, .86, .62), smoothstep(.6, .85, bf.r) * .5); PHOTO(2., 3.6, .95, 1.4)
       } else if (id == 4.) { // herbe
-        float g1 = texture2D(uBruit, Pm.xz * .9).g; c0 *= mix(vec3(.72, .84, .66), vec3(1.2, 1.1, .92), bg.r) * (.82 + .36 * bt.r); c0 *= mix(1., .62 + .76 * g1, 1. - smoothstep(20., 90., loin)); c0 *= .88 + .24 * bf.g;
+        float g1 = texture2D(uBruit, Pm.xz * .9).g; c0 *= mix(vec3(.72, .84, .66), vec3(1.2, 1.1, .92), bg.r) * (.82 + .36 * bt.r); c0 *= mix(1., .62 + .76 * g1, 1. - smoothstep(20., 90., loin)); c0 *= .88 + .24 * bf.g; c0 = mix(c0, c0 * vec3(1.25, 1.12, .72), smoothstep(.55, .8, bf.r * .5 + bt.g * .5) * .5); PHOTO(3., 1.7, .9, 1.2)
       } else if (id == 5.) { // bitume : grain, rapiéçages, traces de roues
-        float g1 = texture2D(uBruit, Pm.xz * 1.7).g; c0 *= .82 + .34 * bg.r; c0 *= mix(1., .78 + .44 * g1, 1. - smoothstep(12., 60., loin)); c0 *= 1. - .16 * smoothstep(.45, .75, bt.r);
+        float g1 = texture2D(uBruit, Pm.xz * 1.7).g; c0 *= .82 + .34 * bg.r; c0 *= mix(1., .78 + .44 * g1, 1. - smoothstep(12., 60., loin)); c0 *= 1. - .16 * smoothstep(.45, .75, bt.r); PHOTO(4., 5.6, .55, .8)
       } else if (id == 6.) { // dalles
         vec2 b = Pm.xz / 1.15, fb = fract(b); float net = 1. - smoothstep(.05, .3, px), j = 1. - smoothstep(0., .025 + px, min(min(fb.x, 1. - fb.x), min(fb.y, 1. - fb.y)));
-        c0 *= .86 + .2 * bg.r + .12 * (bf.g - .5); c0 *= mix(1., (.93 + .14 * hache(floor(b))) * (1. - .32 * j), net);
+        c0 *= .86 + .2 * bg.r + .12 * (bf.g - .5); c0 *= mix(1., (.93 + .14 * hache(floor(b))) * (1. - .32 * j), net); PHOTO(5., 2.7, 1., .8)
       } else if (id == 7.) { // planches
-        float b = uv.y / .16, net = 1. - smoothstep(.04, .1, px); c0 *= .85 + .3 * bg.r; c0 *= mix(1., (.85 + .3 * hache(vec2(floor(b), 3.))) * (1. - .4 * step(.9, fract(b))), net);
+        float b = uv.y / .16, net = 1. - smoothstep(.04, .1, px); c0 *= .85 + .3 * bg.r; c0 *= mix(1., (.85 + .3 * hache(vec2(floor(b), 3.))) * (1. - .4 * step(.9, fract(b))), net * (1. - uPhoto)); PHOTO1(6., 1.5, .9, 1.)
       } else if (id == 8.) { // haies et massifs
         float g1 = texture2D(uBruit, uv * 1.1).g, g2 = texture2D(uBruit, uv * .45 + .3).r; c0 *= mix(.95, .35 + 1.3 * smoothstep(.2, .8, g1 * .6 + g2 * .5), 1. - smoothstep(30., 120., loin)); c0 *= .8 + .4 * bg.r;
       } else if (id == 9.) { // campagne : parcelles, chemins creux, bois sur les hauteurs
@@ -148,6 +175,40 @@
       const d = new Uint8Array(W * H * 4); for (let i = 0; i < W * H; i++) { d[i * 4] = 255 * (1 - 0.62 * Math.min(1, a[i] * 1.25)); d[i * 4 + 1] = 255 * Math.min(1, g[i]); d[i * 4 + 3] = 255; }
       const t = new T.DataTexture(d, W, H, T.RGBAFormat); t.magFilter = T.LinearFilter; t.minFilter = T.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true;
       u.uSol.value = t; u.uCadre.value.set(x0, z0, 1 / larg, 1 / prof);
+    }
+
+    // ----- Brins d'herbe autour du regard -----
+    // Une seule parcelle, repliée sur elle-même : chaque touffe garde sa place dans la ville quand on avance.
+    function pelouse(rects, x0, z0, larg, prof, mobile) {
+      const pm = mobile ? 2 : 3, W = Math.round(larg * pm), H = Math.round(prof * pm), d = new Uint8Array(W * H * 4), c = new T.Color();
+      for (const r of rects.slice().sort((a, b) => a.y - b.y)) {
+        const e = r.herbe ? 1 : 0, i0 = Math.max(0, Math.ceil((r.x0 - x0) * pm) + e), i1 = Math.min(W, Math.floor((r.x1 - x0) * pm) + 1 - e * 2), j0 = Math.max(0, Math.ceil((r.z0 - z0) * pm) + e), j1 = Math.min(H, Math.floor((r.z1 - z0) * pm) + 1 - e * 2);
+        c.copy(r.c).convertLinearToSRGB(); const v = [c.r * 255, c.g * 255, c.b * 255, r.herbe ? 100 + Math.min(150, r.y * 200) : 0];
+        for (let j = j0; j < j1; j++) for (let i = i0; i < i1; i++) d.set(v, (j * W + i) * 4);
+      }
+      const t = new T.DataTexture(d, W, H, T.RGBAFormat); t.colorSpace = T.NoColorSpace; t.magFilter = t.minFilter = T.NearestFilter; t.needsUpdate = true;
+      const COTE = mobile ? 15 : 24, n = mobile ? 2600 : 9000, brins = mobile ? 9 : 12, p = [], b = [];
+      for (let i = 0; i < brins; i++) {
+        const a = hash(i * 7.3) * 6.28, r = 0.17 * Math.sqrt(hash(i * 3.1 + 2)), x = Math.cos(a * 3) * r, z = Math.sin(a * 3) * r, l = 0.007 + 0.005 * hash(i + 9), h = 0.055 + 0.06 * hash(i * 5.7), pe = 0.035 * (hash(i * 9.1) - 0.3), ca = Math.cos(a), sa = Math.sin(a);
+        p.push(x - ca * l, 0, z - sa * l, x + ca * l, 0, z + sa * l, x + sa * pe * 1.6, h, z - ca * pe * 1.6); b.push(0, 0, 1);
+      }
+      const g = new T.InstancedBufferGeometry(); g.instanceCount = n; g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(p.map((_, i) => i % 3 === 1 ? 1 : 0), 3)); g.setAttribute('pointe', new T.Float32BufferAttribute(b, 1));
+      const o = new Float32Array(n * 3); for (let i = 0; i < n; i++) { o[i * 3] = hash(i * 1.37 + 0.5) * COTE; o[i * 3 + 1] = hash(i * 2.91 + 7.7) * COTE; o[i * 3 + 2] = hash(i * 4.3); } g.setAttribute('place', new T.InstancedBufferAttribute(o, 3));
+      const uni = { uPre: { value: t }, uPreC: { value: new T.Vector4(x0, z0, 1 / larg, 1 / prof) }, uVise: { value: new T.Vector3() }, uCote: { value: COTE } };
+      const m = matiere(new T.MeshLambertMaterial({ side: T.DoubleSide }), {}), base = m.onBeforeCompile;
+      m.onBeforeCompile = s => {
+        base(s); Object.assign(s.uniforms, uni);
+        s.vertexShader = 'attribute float pointe;attribute vec3 place;uniform sampler2D uPre,uBruit;uniform vec4 uPreC;uniform vec3 uVise;uniform float uCote,uNeige;varying vec3 vBrin;\n' + s.vertexShader.replace('#include <begin_vertex>', `
+          vec2 ou = place.xy + uCote * floor((uVise.xz - place.xy) / uCote + .5); vec4 pre = texture2D(uPre, (ou - uPreC.xy) * uPreC.zw); vec4 bh = texture2D(uBruit, ou * .035 + .13);
+          float gr = step(.3, pre.a) * (1. - smoothstep(.34, .49, distance(ou, uVise.xz) / uCote)) * (1. - uNeige) * (.6 + .5 * place.z + .5 * bh.g); float an = place.z * 40.; vec3 tr = position; tr.xz = mat2(cos(an), sin(an), -sin(an), cos(an)) * tr.xz;
+          tr.xz += pointe * vec2(sin(uTemps * 2.1 + ou.x * .7), sin(uTemps * 1.7 + ou.y * .6)) * (.004 + uVent * .02);
+          vec3 transformed = gr < .02 ? vec3(0., -50., 0.) : vec3(ou.x, (pre.a * 255. - 100.) / 200., ou.y) + tr * vec3(1., gr, 1.);
+          vBrin = pow(pre.rgb, vec3(2.2)) * mix(vec3(.72, .84, .66), vec3(1.2, 1.1, .92), bh.r) * mix(.62, 1.5, pointe) * (.8 + .45 * place.z) * mix(vec3(1.), vec3(1.25, 1.1, .7), step(.86, fract(place.z * 7.)));`)
+          .replace('attribute float mat;', '').replace('vMat = 0.;', 'vMat = 0.;').replace('uniform float uVent,uTemps;', 'uniform float uVent,uTemps;');
+        s.fragmentShader = 'varying vec3 vBrin;\n' + s.fragmentShader.replace('#include <map_fragment>', 'diffuseColor.rgb = vBrin;').replace('#include <normal_fragment_begin>', T.ShaderChunk.normal_fragment_begin.replace('gl_FrontFacing ? 1.0 : - 1.0', '1.0'));
+      };
+      m.customProgramCacheKey = () => 'brins'; const x = new T.Mesh(g, m); x.frustumCulled = false; x.receiveShadow = true;
+      x.viser = (px, pz) => uni.uVise.value.set(px, 0, pz); x.portee = COTE; return x;
     }
 
     // ----- Ciel : dégradé, soleil, lune et nuages éclairés -----
@@ -317,6 +378,7 @@
       sac: fusion([[new T.BoxGeometry(0.11, 0.32, 0.27).translate(0, -0.86, 0)], [new T.TorusGeometry(0.06, 0.008, 4, 8, 3.14).rotateY(1.5708).translate(0, -0.7, 0)]]),
       manteau: fusion([[tour([[0.215, -0.44], [0.2, -0.2], [0.185, 0.0], [0.185, 0.06]]).scale(1.1, 1, 0.82)], [tour([[0.21, -0.44], [0.001, -0.42]]).scale(1.1, 1, 0.82), 0x222222]]),
       parapluie: fusion([[new T.SphereGeometry(0.66, 10, 4, 0, 6.2832, 0, 1.12).scale(1, 0.62, 1).translate(0, 0.36, 0)], [new T.CircleGeometry(0.585, 10).rotateX(1.5708).translate(0, 0.545, 0), 0x55585c]]),
+      tel: fusion([[new T.BoxGeometry(0.072, 0.15, 0.01)]]),
       manche: fusion([[new T.CylinderGeometry(0.01, 0.01, 0.95, 5).translate(0, 0.12, 0)]])
     };
     const feux = fusion([[cube(0.42, 0.15, 0.06, -0.58, 0, 0)], [cube(0.42, 0.15, 0.06, 0.58, 0, 0)]]);
@@ -351,6 +413,6 @@
     // Tache douce : halos et fumées
     const tache = (r, v, b) => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32), k = 'rgba(' + r + ',' + v + ',' + b + ','; g.addColorStop(0, k + '1)'); g.addColorStop(0.25, k + '.55)'); g.addColorStop(0.6, k + '.13)'); g.addColorStop(1, k + '0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; return t; };
 
-    return { MAT, u, matiere, sol, ciel, matMer, matVitre, fusion, cube, feuille, couronnes, conifere, buisson, tronc, branches, berline, fourgon, matAuto, feux, corps, lampadaire, volet, stipe, palme, relief, tache };
+    return { MAT, photos, pelouse, u, matiere, sol, ciel, matMer, matVitre, fusion, cube, feuille, couronnes, conifere, buisson, tronc, branches, berline, fourgon, matAuto, feux, corps, lampadaire, volet, stipe, palme, relief, tache };
   };
 })(typeof window !== 'undefined' ? window : globalThis);

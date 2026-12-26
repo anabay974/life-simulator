@@ -38,7 +38,9 @@
     { titre: 'Météo-France, fiche climatologique de Nantes-Bouguenais, moyennes 1991-2020', url: 'https://object.files.data.gouv.fr/meteofrance/data/synchro_ftp/REF_STATION/FICHECLIM_44020001.pdf' },
     { titre: 'Tutiempo, Nantes, jours d\'orage et de brouillard 2000-2024', url: 'https://fr.tutiempo.net/climat/ws-72220.html' },
     { titre: 'Nantes Métropole, seuils de canicule en Loire-Atlantique', url: 'https://metropole.nantes.fr/actualites/ilot-de-chaleur-canicule-le-lexique-qui-donne-chaud' },
-    { titre: 'INSEE, Organisation du temps de travail 2025, travail de nuit et du week-end (vue 3D)', url: 'https://www.insee.fr/fr/statistiques/8733073' }
+    { titre: 'INSEE, Organisation du temps de travail 2025, travail de nuit et du week-end (vue 3D)', url: 'https://www.insee.fr/fr/statistiques/8733073' },
+    { titre: 'Microsoft Rocketbox, personnages et mouvements de la vue 3D (licence MIT)', url: 'https://github.com/microsoft/Microsoft-Rocketbox' },
+    { titre: 'ambientCG et Poly Haven, matières photographiées de la vue 3D (domaine public)', url: 'https://ambientcg.com' }
   ];
   // Tirage du temps : partagé avec le moteur (meteo.js), pour que l'histoire et la 3D vivent la même météo
   const { meteo, soleilDu } = root.Meteo;
@@ -86,13 +88,21 @@
       nx /= l; ny /= l; nz /= l;
       for (let i = 1; i < pts.length - 1; i++) for (const q of [pts[0], pts[i], pts[i + 1]]) { s.p.push(q[0], q[1], q[2]); s.n.push(nx, ny, nz); s.c.push(c.r, c.g, c.b); s.m.push(mt); }
     }
+    const rects = []; // emprises au sol, pour savoir où poussent les brins d'herbe
     function boite(cx, y, cz, w, h, d, couleur, toit) {
       const s = secteur(cx, cz), c = col(couleur), x0 = cx - w / 2, x1 = cx + w / 2, z0 = cz - d / 2, z1 = cz + d / 2, Y = y + h;
+      if (y < 0.7) rects.push({ x0, z0, x1, z1, y: h < 0.7 && Y < 0.75 ? Y : 9, c, herbe: h < 0.7 && c.mt === MAT.HERBE });
       face(s, [[x0, y, z1], [x1, y, z1], [x1, Y, z1], [x0, Y, z1]], c);
       face(s, [[x1, y, z0], [x0, y, z0], [x0, Y, z0], [x1, Y, z0]], c);
       face(s, [[x1, y, z1], [x1, y, z0], [x1, Y, z0], [x1, Y, z1]], c);
       face(s, [[x0, y, z0], [x0, y, z1], [x0, Y, z1], [x0, Y, z0]], c);
       face(s, [[x0, Y, z1], [x1, Y, z1], [x1, Y, z0], [x0, Y, z0]], toit ? col(toit) : c);
+    }
+    function banc(cx, y, cz, selonZ, cote) { // assise et dossier en lattes sur deux pieds de fonte ; cote : où se trouve le dossier
+      const B = (u, h, v, lu, lh, lv, c) => selonZ ? boite(cx - v * cote, y + h, cz + u, lv, lh, lu, c) : boite(cx + u, y + h, cz - v * cote, lu, lh, lv, c);
+      for (const v of [-0.17, -0.02, 0.13]) B(0, 0.43, v, 1.9, 0.04, 0.12, 0x8a5b35);
+      for (const h of [0.56, 0.72, 0.88]) B(0, h, 0.25 + (h - 0.56) * 0.12, 1.9, 0.12, 0.035, 0x8a5b35);
+      for (const u of [-0.78, 0.78]) { B(u, 0, -0.17, 0.05, 0.43, 0.05, 0x23282a); B(u, 0, 0.2, 0.05, 0.98, 0.05, 0x23282a); B(u, 0.38, 0, 0.05, 0.05, 0.42, 0x23282a); B(u, 0.62, -0.02, 0.05, 0.035, 0.4, 0x23282a); }
     }
     function pignon(cx, y, cz, w, h, d, couleur, mur, selonZ) { // toit à deux pans, faîtage selon x (ou z)
       const s = secteur(cx, cz), c = col(couleur), m = col(mur), Y = y + h;
@@ -251,7 +261,7 @@
         tube(cx + W * 0.28, 0.15, z0 + 9, 3.6, 3.6, 0.5, 8, 0xe9e2d2); for (let i = 0; i < 8; i++) tube(cx + W * 0.28 + Math.sin(i * 0.785) * 3.2, 0.6, z0 + 9 + Math.cos(i * 0.785) * 3.2, 0.12, 0.12, 2.8, 5, 0xffffff);
         tube(cx + W * 0.28, 3.4, z0 + 9, 4.3, 0, 2, 8, 0x2f7a6d);
         for (const [u, v] of [[-0.43, 0.1], [-0.12, 0.08], [0.1, 0.1], [0.44, 0.12], [-0.44, 0.92], [-0.2, 0.9], [0.22, 0.92], [0.43, 0.88], [-0.42, 0.55], [0.44, 0.6]]) arbre(cx + u * W, z0 + v * (z1 - z0), 1.1 + hash(u * 991 | 0) * 0.5);
-        for (const u of [-9, -4, 4, 9]) { boite(cx + u, 0.15, cz + 2.2, 1.8, 0.5, 0.5, 0x8a5b35); }
+        for (const u of [-9, -4, 4, 9]) banc(cx + u, 0.15, cz + 2.2, 0, 1);
         { const jx = cx + W * 0.24, jz = cz + 6; boite(jx, 0.15, jz, 11, 0.04, 6.5, 0xe6cf98); // aire de jeux
           for (const s of [-1.6, 1.6]) { boite(jx - 3 + s, 0.15, jz, 0.12, 2.3, 0.12, 0xc9452f); } boite(jx - 3, 2.4, jz, 3.4, 0.12, 0.12, 0xc9452f); for (const s of [-0.7, 0.7]) { boite(jx - 3 + s, 0.65, jz, 0.55, 0.07, 0.3, 0x2f3a42); boite(jx - 3 + s, 0.7, jz, 0.04, 1.7, 0.04, 0xcccccc); }
           boite(jx + 3, 0.15, jz - 1.4, 1.1, 1.8, 1.1, 0x2d6ea3); for (let n = 0; n < 5; n++) boite(jx + 3, 0.15, jz - 0.6 + n * 0.5, 0.9, 1.6 - n * 0.33, 0.5, 0xf2c84b); }
@@ -367,7 +377,7 @@
       for (let i = 0; i < 3; i++) if (hash(p.i * 91 + p.j * 37 + i * 3) < 0.5) voiture(x0 + 13 + i * 11, z1 - 2.9, Math.PI / 2, k * 5 + i);
     }
     for (const x of [VX[3], VX[7]]) for (let j = 0; j < HZ.length - 1; j++) for (const u of [0.3, 0.5, 0.7]) for (const c of [-1, 1]) arbre(x + c * 6.5, lerp(HZ[j], HZ[j + 1], u), 0.72, false); // avenues plantées
-    for (let j = 0; j < HZ.length - 1; j++) { const z = lerp(HZ[j], HZ[j + 1], 0.5), x = cote - 2.4; if (z > 235 && z < 305) continue; boite(x, 0, z, 0.6, 0.55, 2.2, 0x8a5b35); boite(x - 0.3, 0.5, z, 0.12, 0.6, 2.2, 0x8a5b35); } // bancs face à la mer
+    for (let j = 0; j < HZ.length - 1; j++) { const z = lerp(HZ[j], HZ[j + 1], 0.5), x = cote - 2.4; if (z > 235 && z < 305) continue; banc(x, 0, z, 1, 1); } // bancs face à la mer
     // Marquage : axes et passages piétons
     for (const z of HZ) for (let i = 0; i < VX.length - 1; i++) for (let x = VX[i] + 10; x < VX[i + 1] - 8; x += 6) boite(x, 0, z, 2.6, 0.03, 0.16, 0xe8e6dc);
     for (const x of VX) for (let j = 0; j < HZ.length - 1; j++) for (let z = HZ[j] + 10; z < HZ[j + 1] - 8; z += 6) boite(x, 0, z, 0.16, 0.03, 2.6, 0xe8e6dc);
@@ -387,7 +397,7 @@
     for (let j = 0; j < 8; j++) for (const u of [0.22, 0.78]) { const z = lerp(HZ[j], HZ[j + 1], u); if (z > 232 && z < 308) continue; palmiers.push({ x: cote - 3.6, z, t: 0.9 + hash(j * 9 + u * 5) * 0.35 }); } // promenade du front de mer
     const matVille = R.matiere(new T.MeshLambertMaterial({ vertexColors: true }), { ville: true });
     { const blanc = new Float32Array(geoRelief.attributes.position.count * 3).fill(1); geoRelief.setAttribute('color', new T.BufferAttribute(blanc, 3)); const m = new T.Mesh(geoRelief, matVille); m.receiveShadow = true; scene.add(m); }
-    R.sol(-40, -20, 730, 480, solides.filter(s => s.y1 > 2), arbres.concat(palmiers.map(p => ({ ...p, t: 0.6 }))), lampes);
+    R.photos(); const brins = R.pelouse(rects, -25, -15, 690, 470, mobile); rects.length = 0; scene.add(brins); R.sol(-40, -20, 730, 480, solides.filter(s => s.y1 > 2), arbres.concat(palmiers.map(p => ({ ...p, t: 0.6 }))), lampes);
     vitres.push(...lucarnes);
     for (const s of secteurs.values()) {
       const g = new T.BufferGeometry();
@@ -427,9 +437,9 @@
     const poseM = (m, i, x, y, z, a, sx, sy, sz) => m.setMatrixAt(i, M.compose(P3.set(x, y, z), Q.setFromAxisAngle(HAUT, a), S3.set(sx, sy, sz)));
     const details = []; // petits éléments retirés si l'appareil peine
     const feuillus = arbres.filter(a => !a.pin), pins = arbres.filter(a => a.pin), matCaduc = R.feuille(false, true), matFeuille = R.feuille(false), matPin = R.feuille(true);
-    const matBois = R.matiere(new T.MeshLambertMaterial({ color: 0x6b5644 }));
+    const matBois = R.matiere(new T.MeshLambertMaterial({ color: 0x6b5644 }), { ecorce: true });
     fixe(R.tronc, matBois, arbres.length, (i, m) => { const a = arbres[i]; poseM(m, i, a.x, 1.3 * a.t, a.z, hash(i) * 6, a.t, a.t, a.t); }, true);
-    fixe(R.branches, matBois, arbres.length, (i, m) => { const a = arbres[i]; poseM(m, i, a.x, 1.3 * a.t, a.z, hash(i) * 6, a.t, a.t, a.t); }, false, 260);
+    fixe(R.branches, matBois, arbres.length, (i, m) => { const a = arbres[i]; poseM(m, i, a.x, 1.3 * a.t, a.z, hash(i) * 6, a.t * 0.72, a.t * 0.78, a.t * 0.72); }, false, 260);
     // Trois silhouettes de feuillus ; chaque maillage garde le rang de ses arbres pour la couleur des saisons
     const feuillages = R.couronnes.map((g, s) => { const l = feuillus.map((a, i) => i).filter(i => i % 3 === s); const m = fixe(g, matCaduc, l.length, (n, m) => { const a = feuillus[l[n]], h = hash(l[n] * 3 + 8); poseM(m, n, a.x, 4.1 * a.t, a.z, h * 6, a.t * 1.12, a.t * (1 + h * 0.3), a.t * 1.12); m.setColorAt(n, C.set(0xffffff)); }, true); m.rangs = l; return m; });
     fixe(R.conifere, matPin, pins.length, (i, m) => { const a = pins[i], h = hash(i * 3 + 9); poseM(m, i, a.x, 4.6 * a.t, a.z, h * 6, a.t * 1.05, a.t * 1.2, a.t * 1.05); m.setColorAt(i, C.setHSL(0.3 + h * 0.05, 0.36, 0.2 + h * 0.07)); }, true);
@@ -588,13 +598,13 @@
       u3.uSoleil.value.set(Math.cos(a), elev, 0.55).normalize(); u3.uLune.value.set(-0.45, 0.42, -0.78).normalize();
       const dore = lisse(0.02, 0.62, elev), force = lisse(-0.04, 0.16, elev);
       u3.uEclat.value.copy(CJ.solA).lerp(CJ.solJ, dore).multiplyScalar(lisse(-0.14, 0.04, elev) * (1 - gris)); u3.uNuit.value = nuit; u3.uAube.value = aube * (1 - gris); u3.uJour.value = jour;
-      soleil.intensity = 5.2 * force * (1 - Math.min(1, gris * 1.05) * 0.9) + 0.001; soleil.color.lerpColors(CJ.solA, CJ.solJ, dore);
+      soleil.intensity = 5.2 * force * (1 - Math.min(1, gris * 1.05) * 0.72) + 0.001; soleil.color.lerpColors(CJ.solA, CJ.solJ, dore);
       // Ombres : plus nettes quand on est près du sol, plus étendues quand on s'élève
       const demi = suivi != null ? 38 : cam.position.y < 9 ? 55 : cam.position.y < 28 ? 85 : 135;
       if (demi !== etendue) { etendue = demi; const o = soleil.shadow.camera; o.left = o.bottom = -demi; o.right = o.top = demi; o.updateProjectionMatrix(); soleil.shadow.normalBias = 0.1 + demi / 550; }
       const pas = 2 * demi / soleil.shadow.mapSize.x * 4, fx = Math.round(foc.x / pas) * pas, fz = Math.round(foc.z / pas) * pas;
       soleil.target.position.set(fx, 0, fz); soleil.position.set(fx + P3.x * 260, P3.y * 260, fz + P3.z * 260);
-      hemi.intensity = lerp(0.95, 1.9 + gris * 1.5 - temps3.pluie * 0.5, jour) + lueur * 1.2; hemi.color.lerpColors(CJ.hemN, CJ.hemJ, jour).lerp(CJ.hemA, aube * 0.6 * (1 - gris)); hemi.groundColor.set(0xa39678).multiplyScalar(lerp(0.4, 1.5, jour));
+      hemi.intensity = lerp(0.95, 1.9 + gris * 0.75 - temps3.pluie * 0.5, jour) + lueur * 1.2; hemi.color.lerpColors(CJ.hemN, CJ.hemJ, jour).lerp(CJ.hemA, aube * 0.6 * (1 - gris)); hemi.groundColor.set(0xa39678).multiplyScalar(lerp(0.4, 1.5, jour));
       scene.fog.color.copy(bas); const voile = Math.max(temps3.pluie * 0.45, temps3.neige * 0.75);
       scene.fog.near = lerp(lerp(120, 40, voile), 4, br); scene.fog.far = lerp(lerp(1500, 460, voile), 95, Math.sqrt(br));
       etoiles.material.opacity = nuit * nuit * 0.9 * (1 - Math.min(1, gris * 1.2)); etoiles.visible = nuit > 0.05;
@@ -668,7 +678,7 @@
       a.vit = (age < 10 ? 1.2 : age > 70 ? 1.05 : 1.38) * (0.92 + a.o3 * 0.16);
       // La teinte du haut dit la classe sociale, avec des nuances
       a.haut = new T.Color(opts.couleur(p.cls)).offsetHSL((a.o - 0.5) * 0.03, -0.14 - a.o2 * 0.16, (a.o3 - 0.45) * 0.2).getHex(); a.poil = age > 62 ? 0xd5d3cd : age > 50 && a.o < 0.5 ? 0x8d8a85 : a.cheveux;
-      a.lot = lot; a.nuit = deNuit(a); a.dest = a.nuit ? lieux[p.job] : dest; a.parc = p.statut === 'retraité' && hash(p.id * 5 + 2) < 0.5;
+      a.modele = null; a.lot = lot; a.nuit = deNuit(a); a.dest = a.nuit ? lieux[p.job] : dest; a.parc = p.statut === 'retraité' && hash(p.id * 5 + 2) < 0.5;
       a.fragile = age > 66 || p.health < 0.45; // supporte mal le froid et la chaleur
       a.tolerance = clamp(0.1 + 0.35 * p.ouv + 0.25 * p.extra - 0.25 * p.nevr - (a.fragile ? 0.12 : 0), 0.02, 0.6);
       a.parapluie = age >= 11 && hash(p.id * 23 + dateScene) < (0.3 + 0.5 * p.cons + (age > 50 ? 0.12 : 0)) * (temps3.m.vent ? 0.5 : 1); // les plus prévoyants y pensent
@@ -859,7 +869,7 @@
     const pieces = R.corps, matCorps = R.matiere(new T.MeshLambertMaterial({ vertexColors: true }), { absolu: true });
     for (const [n, g] of Object.entries(pieces)) {
       const m = new T.InstancedMesh(g, matCorps, MAXP); m.instanceColor = new T.InstancedBufferAttribute(new Float32Array(MAXP * 3), 3);
-      m.instanceMatrix.setUsage(T.DynamicDrawUsage); m.instanceColor.setUsage(T.DynamicDrawUsage); m.frustumCulled = false; m.count = 0; m.castShadow = !['main', 'pied', 'sac', 'manche', 'visage'].includes(n); m.receiveShadow = true; scene.add(m); corps[n] = m;
+      m.instanceMatrix.setUsage(T.DynamicDrawUsage); m.instanceColor.setUsage(T.DynamicDrawUsage); m.frustumCulled = false; m.count = 0; m.castShadow = !['main', 'pied', 'sac', 'tel', 'manche', 'visage'].includes(n); m.receiveShadow = true; scene.add(m); corps[n] = m;
     }
     function piece(n, X, Y, Z, c, s, k, px, py, pz, a, couleur) { // position, cap, échelle, pivot, rotation avant-arrière
       const m = corps[n], i = m.count++; if (i >= MAXP) { m.count = MAXP; return; }
@@ -871,8 +881,57 @@
       const q = col(couleur), u = m.instanceColor.array; u[i * 3] = q.r; u[i * 3 + 1] = q.g; u[i * 3 + 2] = q.b;
     }
 
+    // Vrais modèles humains, chargés peu à peu ; les silhouettes simples ci-dessus servent en attendant (ou hors connexion)
+    const perso = root.Personnages3D ? root.Personnages3D(T, R, scene, mobile) : null;
+    const claires = { jeuneF: ['f01', 'f08', 'f14', 'f17', 'f03', 'f12'], F: ['f01', 'f05', 'f07', 'f08', 'f14', 'f15', 'f02', 'f09', 'f03'], mureF: ['f09', 'f02', 'fb3', 'f15', 'f05'], vieuxF: ['fb2', 'fb3', 'f09', 'f02'], jeuneM: ['m01', 'm06', 'm16', 'm11'], M: ['m02', 'm06', 'm11', 'm16', 'm01', 'ml1'], mureM: ['m02', 'm14', 'm05', 'm03'], vieuxM: ['m03', 'm05', 'mb7', 'm14'] };
+    const FROID = { fm1: 'fm2', f08: 'f07', f17: 'f01', f03: 'f05', m01: 'm02', m11: 'm06', m16: 'm06' }; // tenue d'été, tenue d'hiver
+    const HABITS = [0x8c2f2b, 0x2f4a6b, 0x46604a, 0xd8d2c4, 0x35383d, 0x7a8a99, 0xb08a4c, 0x6b3f52, 0x3f6f78, 0xb9654a, 0x9a9c94, 0x57462f].map(c => new T.Color(c)), POILS = [0x17110d, 0x2b1c12, 0x452b19, 0x6e4a2a, 0x8a6038, 0x5a2c17].map(c => new T.Color(c)), GRIS = [0x8d8a86, 0xb9b6b1, 0x6f6a65].map(c => new T.Color(c));
+    function modeleDe(a) { // âge, sexe, origine de la famille, métier et milieu : toujours le même pour une même personne
+      const p = a.p, F = p.sex === 'F', f = Math.floor(hash(hashTxt(p.nom)) * 5), noire = f === 4, mate = f === 3, o = a.o2, choix = l => l[Math.floor(o * l.length) % l.length]; let id;
+      if (a.age < 13) id = F ? (mate ? 'ef2' : 'ef1') : noire || mate ? 'em2' : 'em1';
+      else if (p.job === 'Hôpital' && a.o3 < 0.55) id = F ? (noire || mate ? 'fm1' : a.o < 0.6 ? 'fm2' : 'fm1') : 'mm1';
+      else if ((p.job === 'Usine Delmas' || p.job === 'Port') && !F && a.o3 < 0.6) id = noire ? 'mc3' : 'mc5';
+      else if (a.age > 22 && a.age < 66 && (p.cls === 2 || p.job === 'Banque' || p.job === 'Bureaux Horizon') && a.o3 < 0.6) id = F ? (noire || mate ? 'fb1' : a.age > 48 ? 'fb2' : 'fb3') : noire || mate ? 'mb5' : 'mb2';
+      else if (noire) id = F ? 'fb1' : o < 0.55 ? 'm12' : 'm04';
+      else if (mate) id = F ? (o < 0.4 ? 'f06' : 'fm1') : o < 0.6 ? 'm17' : 'mb5';
+      else id = choix(claires[(a.age < 24 ? 'jeune' : a.age > 62 ? 'vieux' : a.age > 45 ? 'mure' : '') + (F ? 'F' : 'M')]);
+      if (id === 'fm1' && p.job !== 'Hôpital') id = 'fb1';
+      if (temps3.m.max < 15 && FROID[id]) id = FROID[id];
+      a.modele = id; a.ton = a.o < 0.3 ? null : HABITS[Math.floor(a.o3 * HABITS.length)];
+      a.toison = a.age > 66 || (a.age > 54 && a.o < 0.5) ? GRIS[Math.floor(a.o2 * 3)] : noire || mate ? POILS[0] : a.o3 < 0.35 ? null : POILS[Math.floor(hash(a.id * 17 + 3) * 6)];
+    }
+    // Deux personnes arrêtées l'une près de l'autre se tournent et se parlent
+    let prochainCercle = 0;
+    function cercles() {
+      if (temps < prochainCercle) return; prochainCercle = temps + 1.5; const l = []; for (const a of agents.values()) { a.vis = null; if (a.vu && a.anim < 0.2 && a.age > 3) l.push(a); }
+      for (const a of l) { if (a.vis) continue; let b = null, bd = 2.6; for (const c of l) { if (c === a || c.vis) continue; const d = Math.hypot(c.rx - a.rx, c.rz - a.rz); if (d < bd) { bd = d; b = c; } } if (b) { a.vis = b; b.vis = a; } }
+    }
+    const mains = new T.Vector3();
+    function incarner(a, dt, dist, pp) {
+      if (!a.modele) modeleDe(a); const e0 = perso.modeles.get(a.modele), w = temps3, enfant = a.modele[0] === 'e';
+      const marche = a.anim > (a.clip && a.clip.startsWith('marche') ? 0.35 : 0.5), tour = Math.floor(temps / 14 + a.o * 9) % 5;
+      const clip = marche ? (pp ? 'marcheP' : a.seg.sac && a.etat === 'marche' ? 'marcheS' : 'marche') : pp ? 'idleP' : a.vis ? ((a.id < a.vis.id) === (tour % 2 > 0) ? 'parle' : 'ecoute') : a.age > 11 && a.age < 60 && a.o2 > 0.45 && tour === 1 ? 'tel' : 'idle';
+      if (a.clip !== clip) { a.clip2 = a.clip; a.phase2 = a.phase1; a.clip = clip; a.fondu = a.clip2 ? 1 : 0; a.phase1 = clip.startsWith('marche') && a.clip2?.startsWith('marche') ? a.phase1 : a.o; }
+      a.fondu = Math.max(0, (a.fondu || 0) - dt * 3.2);
+      // Le modèle fait environ 1,75 m (1,43 m pour un enfant) : on l'ajuste à la taille de la personne
+      const reel = a.taille * (enfant ? 1.24 : a.age < 18 ? 1.02 : 1), k = reel * clamp(dist / 70, 1, 2);
+      if (e0?.etat === 'pret') a.phase1 += clip.startsWith('marche') ? dt * Math.max(0.5, a.pasV || 0) / (perso.foulee(e0) * reel) : dt / perso.duree(e0, clip);
+      if (a.vis && !marche) { let g = Math.atan2(a.vis.rx - a.rx, a.vis.rz - a.rz) - a.cap; g = Math.atan2(Math.sin(g), Math.cos(g)); a.cap += g * (1 - Math.exp(-dt * 3)); }
+      const e = perso.dessiner({ id: a.modele, x: a.rx, y: 0.15, z: a.rz, cap: a.cap, k, dist, clip, phase: a.phase1 || 0, clip2: a.clip2, phase2: a.phase2 || 0, fondu: a.fondu, haut: a.ton, poil: a.toison });
+      if (!e) return false;
+      if (dist < 70 && pieds.count < 400) poseM(pieds, pieds.count++, a.rx, 0.165, a.rz, a.cap, 0.75 * k, 1, (marche ? 1.15 : 0.7) * k);
+      if (clip === 'tel' && dist < 30 && a.fondu < 0.4) { const h = e.os.mains.tel, c = Math.cos(a.cap), s = Math.sin(a.cap); piece('tel', a.rx, 0.15, a.rz, c, s, k, h.x + 0.03, h.y + 0.06, h.z + 0.07, 0.95, 0x17191c); }
+      if (pp || clip === 'marcheS') { // l'objet suit la main du modèle
+        const h = mains.copy(e.os.mains[clip]), c = Math.cos(a.cap), s = Math.sin(a.cap);
+        if (pp) { const q = TOILES[Math.floor(a.o * 6)], kp = k * 1.05; piece('parapluie', a.rx, 0.15, a.rz, c, s, kp, h.x, h.y + 0.3, h.z + 0.02, 0.06, q); if (dist < 60) piece('manche', a.rx, 0.15, a.rz, c, s, kp, h.x, h.y + 0.3, h.z + 0.02, 0.06, 0x3c3f45); }
+        else if (dist < 110) piece('sac', a.rx, 0.15, a.rz, c, s, k, h.x, h.y + 0.62, h.z, Math.sin(a.phase1 * 6.28) * 0.06, a.o < 0.5 ? 0xf2efe6 : 0x4c8a5b);
+      }
+      return true;
+    }
+
     function habitants(dt) {
       for (const n in corps) corps[n].count = 0;
+      perso?.debut(); pieds.count = 0; cercles();
       for (const a of agents.values()) {
         const v = a.prog[etape(a)];
         if (v.site !== a.but) partir(a, v); else if (v !== a.seg) { a.seg = v; if (a.etat === 'la') enPlace(a); }
@@ -889,14 +948,16 @@
         const f = 1 - Math.exp(-dt * 5), nx = a.rx + (a.x + ox - a.rx) * f, nz = a.rz + (a.z + oz - a.rz) * f, dx = nx - a.rx, dz = nz - a.rz;
         if (bouge && Math.hypot(dx, dz) > dt * 0.15) { let e = Math.atan2(dx, dz) - a.cap; e = Math.atan2(Math.sin(e), Math.cos(e)); a.cap += e * (1 - Math.exp(-dt * 7)); }
         a.rx = nx; a.rz = nz; a.anim += ((bouge ? 1 : 0) - a.anim) * (1 - Math.exp(-dt * 8));
-        a.phase += dt * (bouge || 0.6) * 4.6 / a.taille;
-        dessiner(a);
+        a.phase += dt * (bouge || 0.6) * 4.6 / a.taille; a.pasV = bouge;
+        dessiner(a, dt);
       }
+      perso?.fin(); pieds.instanceMatrix.needsUpdate = true;
       for (const n in corps) { corps[n].instanceMatrix.needsUpdate = true; corps[n].instanceColor.needsUpdate = true; }
     }
     const BONNETS = [0xc9452f, 0x2f5d6b, 0xe8e2d4, 0x5d4a6b, 0x3c3f45], TOILES = [0x23282e, 0xc9452f, 0x2d6ea3, 0xe0b23c, 0x4c8a5b, 0x5d4a6b];
-    function dessiner(a) {
+    function dessiner(a, dt) {
       const dist = Math.hypot(a.rx - cam.position.x, cam.position.y, a.rz - cam.position.z);
+      if (perso && perso.etat !== 'absent' && incarner(a, dt, dist, (temps3.pluie > 0.12 || temps3.neige > 0.12) && a.parapluie)) return;
       const k = a.taille * clamp(dist / 70, 1, 2), c = Math.cos(a.cap), s = Math.sin(a.cap), pas = Math.sin(a.phase) * 0.55 * a.anim;
       const X = a.rx, Z = a.rz, Y = 0.15 + Math.abs(Math.cos(a.phase)) * 0.035 * a.anim, vo = a.age > 74 ? 0.16 : temps3.vent > 0.7 ? 0.1 : 0.02;
       const w = temps3, eau = w.pluie > 0.12 || w.neige > 0.12, pp = eau && a.parapluie, capuche = eau && !pp, bonnet = !capuche && w.temp < 7 && a.o3 < 0.65, chaud = w.temp > 21;
@@ -919,6 +980,14 @@
         if (a.seg.sac && a.etat === 'marche') piece('sac', X, Y, Z, c, s, k, -0.3, 1.47, 0, pas * 0.4, a.o < 0.5 ? 0xf2efe6 : 0x4c8a5b);
       }
     }
+
+    // Ombre de contact sous les pieds : elle pose les gens au sol, même par temps couvert
+    const pieds = (() => {
+      const n = 64, o = new Uint8Array(n * n * 4); for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) { const r = Math.hypot(i - 31.5, j - 31.5) / 31.5; o[(j * n + i) * 4 + 3] = 255 * Math.pow(Math.max(0, 1 - r), 1.6); }
+      const t = new T.DataTexture(o, n, n); t.magFilter = t.minFilter = T.LinearFilter; t.needsUpdate = true;
+      const m = new T.InstancedMesh(new T.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ map: t, color: 0, transparent: true, depthWrite: false, opacity: 0.46, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }), 400);
+      m.count = 0; m.frustumCulled = false; m.renderOrder = 1; m.instanceMatrix.setUsage(T.DynamicDrawUsage); scene.add(m); return m;
+    })();
 
     // Repère de la personne choisie
     const anneau = new T.Mesh(new T.RingGeometry(0.55, 0.75, 28).rotateX(-Math.PI / 2), new T.MeshBasicMaterial({ color: 0xff2f96, transparent: true, opacity: 0.95, fog: false, depthWrite: false }));
@@ -1067,7 +1136,7 @@
     function surveiller(dt) {
       if (dt > 0.5) return; images++; lent += dt;
       if (images < 90) return; const moy = lent / images; images = 0; lent = 0;
-      if (moy > 1 / 27 && qualite < 4) { qualite++; for (const m of details) m.retire = qualite >= 2; if (qualite >= 3) soleil.castShadow = false; taille(); }
+      if (moy > 1 / 27 && qualite < 4) { qualite++; perso?.alleger(qualite); for (const m of details) m.retire = qualite >= 2; if (qualite >= 3) soleil.castShadow = false; taille(); }
     }
 
     // ================= Boucle =================
@@ -1090,7 +1159,8 @@
       ciel.position.copy(cam.position); etoiles.position.copy(cam.position);
       for (let i = 0; i < bouffees.count; i++) { const f = fumees[Math.floor(i / 6)], u = (temps * 0.05 + (i % 6) / 6 + (i >= 6 ? 0.08 : 0)) % 1, r = (1 + u * 4) * Math.min(1, (1 - u) * 3); poseM(bouffees, i, f[0] - u * 16, f[1] + u * 15, f[2] + u * 5, Math.atan2(cam.position.x - f[0], cam.position.z - f[2]), r, r, r); }
       bouffees.instanceMatrix.needsUpdate = true;
-      const a = choisi != null ? agents.get(choisi) : null, vis = !!a && a.vu; anneau.visible = fleche.visible = vis;
+      const a = choisi != null ? agents.get(choisi) : null, vis = !!a && a.vu; anneau.visible = vis; fleche.visible = vis && suivi == null; // en suivant quelqu'un, son nom est déjà dans la fiche du bas
+      anneau.material.opacity = suivi == null ? 0.95 : 0.45;
       if (vis) { const k = clamp(cam.position.distanceTo(P3.set(a.rx, 1, a.rz)) / 22, 1, 7), g = clamp(k * 22 / 70, 1, 2); anneau.position.set(a.rx, 0.24, a.rz); anneau.scale.setScalar(Math.min(k, 3)); const y = 0.15 + 2.05 * a.taille * g + 0.25 * k + Math.sin(temps * 3) * 0.06 * k; fleche.position.set(a.rx, y, a.rz); fleche.scale.setScalar(k); fleche.rotation.y = temps; }
       cam.updateMatrixWorld();
       for (const e of etiq) { // au ras du sol, seuls les lieux proches et visibles gardent leur nom
@@ -1098,7 +1168,8 @@
         if (bas && l < 150) { const r = rayon(c.x, c.y, c.z, dx / l, dy / l, dz / l, l); if (r && r.s.ref !== e.l) { e.d.hidden = true; continue; } }
         poserEtiq(e.d, e.l.cx, e.y, e.l.cz, bas ? 150 : 420);
       }
-      if (a) { if (nom.textContent !== E.nameOf(a.p)) nom.textContent = E.nameOf(a.p); if (vis) poserEtiq(nom, a.rx, fleche.position.y + 0.35 * fleche.scale.x, a.rz, 900); else poserEtiq(nom, a.but.cx, a.but.h + 2.5, a.but.cz, 900); } else nom.hidden = true;
+      if (a && suivi == null) { if (nom.textContent !== E.nameOf(a.p)) nom.textContent = E.nameOf(a.p); if (vis) poserEtiq(nom, a.rx, fleche.position.y + 0.35 * fleche.scale.x, a.rz, 900); else poserEtiq(nom, a.but.cx, a.but.h + 2.5, a.but.cz, 900); } else nom.hidden = true;
+      { const k = brins.portee * 0.36; brins.visible = qualite < 3 && cam.position.y < 9; const c = cam.position; if (brins.visible) brins.viser(c.x + d.x / l * k, c.z + d.z / l * k); }
       trier(); u3.uDegage.value = suivi != null ? Math.min(12, cam.position.distanceTo(orbite.f) + 0.6) : 1; // le feuillage s'efface devant la personne suivie
       if (mobile && nImage++ % 2) rendu.shadowMap.needsUpdate = true; // sur téléphone, les ombres sont recalculées une image sur deux
       rendu.render(scene, cam);
@@ -1125,7 +1196,7 @@
       choisir(id) { choisi = id; if (suivi != null && suivi !== id) arreter(); },
       suivre(id) {
         if (id == null) { arreter(); return; } const a = agents.get(id); if (!a) return;
-        const dx = cam.position.x - a.rx, dz = cam.position.z - a.rz; choisi = suivi = id; orbite.prete = false; orbite.dist = 7; orbite.inc = 0.28;
+        const dx = cam.position.x - a.rx, dz = cam.position.z - a.rz; choisi = suivi = id; orbite.prete = false; orbite.dist = mobile ? 4.6 : 5; orbite.inc = 0.2;
         orbite.cap = a.anim > 0.5 ? a.cap + Math.PI : Math.atan2(dx, dz); orbite.geste = -99; opts.surSuivi?.(id);
       },
       suivi: () => suivi,

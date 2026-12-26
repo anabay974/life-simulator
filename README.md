@@ -31,7 +31,10 @@ Aucune installation : ouvrir `index.html` dans un navigateur (ou servir le dossi
 - `CALIBRATION.md` : tableau réel vs simulé pour chaque indicateur, avec ses sources.
 - `meteo.js` : temps de chaque jour (climat de Nantes), partagé par le moteur et la vue 3D.
 - `engine.js` : moteur de simulation, utilisable aussi sous Node.
-- `rendu3d.js` : matières, lumière du ciel, nuages, mer, collines, arbres, voitures et silhouettes de la vue 3D, tous calculés sans image à télécharger.
+- `rendu3d.js` : matières, lumière du ciel, nuages, mer, collines, arbres, brins d'herbe et voitures de la vue 3D.
+- `matieres/` : photos de vraies matières (enduit, brique, tuile, herbe, bitume…), domaine public (CC0), de [ambientCG](https://ambientcg.com) et [Poly Haven](https://polyhaven.com) ; détail dans `matieres/SOURCES.md`.
+- `personnages3d.js` : chargement et animation des habitants de la vue 3D.
+- `personnages/` : 39 personnages et leurs mouvements, tirés de la bibliothèque [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) (licence MIT, © Microsoft, texte joint), allégés pour le navigateur.
 - `ville3d.js` : vue 3D (ville, trajets, caméra). Utilise [three.js](https://threejs.org) r159, téléchargé à l'ouverture de la vue ; il faut donc une connexion pour la 3D.
 - `index.html` : interface (carte, fiche individu, chronique, histoire, statistiques, gestion des timelines, sources).
 
