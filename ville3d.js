@@ -51,6 +51,8 @@
     const rendu = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     rendu.shadowMap.enabled = true;
     rendu.shadowMap.type = T.PCFSoftShadowMap;
+    rendu.toneMapping = T.CustomToneMapping; rendu.toneMappingExposure = 0.6;
+    const R = root.Rendu3D(T), MAT = R.MAT, u3 = R.u;
     const scene = new T.Scene();
     scene.fog = new T.Fog(0xbfdbe6, 220, 900);
     const cam = new T.PerspectiveCamera(58, 1, 0.4, 1800);
@@ -58,25 +60,31 @@
     // ================= Construction de la ville =================
     const solides = [];      // boîtes pour la caméra et le toucher
     const vitres = [];       // fenêtres, éclairées la nuit
-    const arbres = [], lampes = [], voitures = [];
+    const arbres = [], buissons = [], palmiers = [], lampes = [], voitures = [], volets = [];
     const lots = [], lieux = {};
     let temps = 0;           // secondes depuis l'ouverture
 
     // Géométrie statique regroupée par secteur, pour limiter le nombre d'appels de dessin
     const secteurs = new Map();
     const couleurs = new Map();
-    const col = c => { if (!couleurs.has(c)) couleurs.set(c, new T.Color(c)); return couleurs.get(c); };
+    const col = c => { if (!couleurs.has(c)) { const k = new T.Color(TEINTES.get(c) ?? c); k.mt = MATIERES.get(c); couleurs.set(c, k); } return couleurs.get(c); };
     function secteur(x, z) {
       const k = Math.floor(x / 170) + ':' + Math.floor(z / 170);
-      if (!secteurs.has(k)) secteurs.set(k, { p: [], n: [], c: [] });
+      if (!secteurs.has(k)) secteurs.set(k, { p: [], n: [], c: [], m: [] });
       return secteurs.get(k);
     }
+    // La matière se déduit de la couleur ; « matiere » l'impose pour les pièces qui suivent
+    const MATIERES = new Map(Object.entries({ BRIQUE: [0xb9694c, 0xc98f6b, 0xa7553f, 0xb5674c, 0x9b6650, 0x8c5a48, 0xb8664c], HERBE: [0x7fa75c, 0x94a06a, 0x8aa866, 0x74a457], BITUME: [0x565c62, 0x5d6368], DALLE: [0xbdb8ad, 0xd2c4ab, 0xc9cdca, 0xd8ccb4, 0xc3c8ca, 0xb9b39c, 0xd6d0c2, 0xc9c1b2, 0x8d8f8c, 0x9a9c98], BOIS: [0x8a5b35, 0x9b7448], HAIE: [0x4f7f45], TOLE: [0x4f7f95, 0x3d7f8c], BASSIN: [0x3fb7cf, 0x4aa9c0] }).flatMap(([k, l]) => l.map(c => [c, MAT[k]])));
+    // Teintes adoucies : les couleurs d'origine servaient un rendu en aplats
+    const TEINTES = new Map([[0x565c62, 0x5a5c5e], [0x7fa75c, 0x6c8a43], [0x94a06a, 0x788148], [0x8aa866, 0x708a46], [0x74a457, 0x5f8a3c], [0x4f7f45, 0x3f6a30], [0xbdb8ad, 0xb7b1a6], [0x3fb7cf, 0x2ba3bd], [0x4aa9c0, 0x3a8297], [0xf0c05a, 0xe2b663]]);
+    let matiere = null;
     function face(s, pts, c) {
+      const mt = matiere ?? c.mt ?? 0;
       const [a, b, d] = pts;
       const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2];
       let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = Math.hypot(nx, ny, nz) || 1;
       nx /= l; ny /= l; nz /= l;
-      for (let i = 1; i < pts.length - 1; i++) for (const q of [pts[0], pts[i], pts[i + 1]]) { s.p.push(q[0], q[1], q[2]); s.n.push(nx, ny, nz); s.c.push(c.r, c.g, c.b); }
+      for (let i = 1; i < pts.length - 1; i++) for (const q of [pts[0], pts[i], pts[i + 1]]) { s.p.push(q[0], q[1], q[2]); s.n.push(nx, ny, nz); s.c.push(c.r, c.g, c.b); s.m.push(mt); }
     }
     function boite(cx, y, cz, w, h, d, couleur, toit) {
       const s = secteur(cx, cz), c = col(couleur), x0 = cx - w / 2, x1 = cx + w / 2, z0 = cz - d / 2, z1 = cz + d / 2, Y = y + h;
@@ -90,10 +98,21 @@
       const s = secteur(cx, cz), c = col(couleur), m = col(mur), Y = y + h;
       const a = (selonZ ? d : w) / 2, b = (selonZ ? w : d) / 2;
       const P = (u, yy, v) => selonZ ? [cx - v, yy, cz + u] : [cx + u, yy, cz + v];
+      const e = Math.min(0.2, h * 0.12), avant = matiere; matiere = h > 1 ? MAT.TUILE : avant;
       face(s, [P(-a, y, b), P(a, y, b), P(a, Y, 0), P(-a, Y, 0)], c);
       face(s, [P(a, y, -b), P(-a, y, -b), P(-a, Y, 0), P(a, Y, 0)], c);
-      face(s, [P(a, y, b), P(a, y, -b), P(a, Y, 0)], m);
-      face(s, [P(-a, y, -b), P(-a, y, b), P(-a, Y, 0)], m);
+      matiere = MAT.LISSE; // épaisseur du toit : gouttières, rives et dessous
+      const g = col(0xd9d4c8), o = col(0xb3a58f);
+      for (const q of [1, -1]) {
+        const t = (l) => q > 0 ? l : l.reverse();
+        face(s, t([P(-a, y - e, b * q), P(a, y - e, b * q), P(a, y, b * q), P(-a, y, b * q)]), g);
+        face(s, t([P(a, y - e, b * q), P(-a, y - e, b * q), P(-a, Y - e, 0), P(a, Y - e, 0)]), o);
+        for (const r of [1, -1]) face(s, q * r > 0 ? [P(a * r, y - e, b * q), P(a * r, Y - e, 0), P(a * r, Y, 0), P(a * r, y, b * q)] : [P(a * r, Y - e, 0), P(a * r, y - e, b * q), P(a * r, y, b * q), P(a * r, Y, 0)], g);
+      }
+      matiere = avant;
+      const r = Math.max(0, a - 0.28); // le pignon est en retrait sous la rive
+      face(s, [P(r, y, b), P(r, y, -b), P(r, Y, 0)], m);
+      face(s, [P(-r, y, -b), P(-r, y, b), P(-r, Y, 0)], m);
     }
     function tube(cx, y, cz, r0, r1, h, n, couleur) {
       const s = secteur(cx, cz), c = col(couleur), Y = y + h, haut = [];
@@ -118,6 +137,7 @@
           const y = y0 + e * hEtage + hEtage * 0.52, ec = 0.05;
           vitres.push(enX ? { x: cx + u, y, z: cz + (cote === 's' ? d / 2 + ec : -d / 2 - ec), a: cote === 's' ? 0 : Math.PI, w: lw, h: lh, site }
             : { x: cx + (cote === 'e' ? w / 2 + ec : -w / 2 - ec), y, z: cz + u, a: cote === 'e' ? Math.PI / 2 : -Math.PI / 2, w: lw, h: lh, site });
+          if (o.volets != null && enX) for (const g of [-1, 1]) volets.push({ x: cx + u + g * (lw / 2 + 0.36), y, z: cz + (cote === 's' ? d / 2 : -d / 2), h: lh + 0.1, c: o.volets });
         }
       }
     }
@@ -126,8 +146,7 @@
     // Sol, mer, relief lointain
     const plan = (w, d, c, x, y, z, mat) => { const m = new T.Mesh(new T.PlaneGeometry(w, d).rotateX(-Math.PI / 2), mat || new T.MeshLambertMaterial({ color: c })); m.position.set(x, y, z); scene.add(m); return m; };
     const cote = VX[VX.length - 1] + 10; // trait de côte, juste après la dernière rue
-    plan(cote + 1600, 3200, 0x86a765, (cote - 1600) / 2, -0.12, PROF / 2).receiveShadow = true;
-    const mer = plan(1800, 3200, 0x2f86a6, cote + 900, -1.6, PROF / 2);
+    const geoRelief = R.relief(cote, LARG, PROF), mer = plan(3200, 4600, 0, cote + 1600, -1.6, PROF / 2, R.matMer); R.matMer.uniforms.uCote.value = cote;
     boite((VX[0] + cote) / 2 - 3, -0.1, PROF / 2, cote - VX[0] + 6, 0.1, HZ[8] - HZ[0] + 8, 0x565c62);
     boite(cote - 1, -2.4, PROF / 2, 3, 2.75, 560, 0xb9b3a6);
     solide(cote - 1, PROF / 2, 3, 560, 0.35);
@@ -144,9 +163,16 @@
     // Un « site » est un endroit où l'on entre : portail sur le trottoir, porte, zone extérieure
     function site(o) { o.x = o.x ?? o.gx; o.gz = HZ[o.r] + o.s * PAS; return o; }
 
-    const MURS = [[0xc98f6b, 0xb9694c, 0xd8b48c, 0xc4a184], [0xf0e3c8, 0xe8cfa9, 0xdfe3da, 0xeec9b0, 0xd5dfe4], [0xfaf6ec, 0xf3e8d8, 0xe9eef0]];
-    const TOITS = [[0x8a4a38, 0x6d5650], [0x55616b, 0xa8553c, 0x74483a], [0x3f4a54, 0xb5644a]];
+    const VOLETS = [0x5d7f8c, 0x6f8a6a, 0x8c4a3e, 0xe6e1d4, 0x4a5a66, 0x9c7a4e];
+    const MURS = [[0xc98f6b, 0xb9694c, 0xd3b592, 0xc0a489], [0xe9dcc3, 0xdfc49c, 0xd6d7ca, 0xe3bfa4, 0xcbd3d4, 0xd9a988], [0xf1ece0, 0xe9ddca, 0xe0e3e1]];
+    const TOITS = [[0x96523c, 0x7a5f55], [0x59626a, 0xa65a40, 0x86503d], [0x4a535b, 0xb0674c]];
 
+    const lucarnes = [];
+    function balcon(x, y, z, w, d, f) { // dalle et garde-corps à barreaux
+      matiere = MAT.LISSE; boite(x, y - 0.12, z + f * d / 2, w, 0.13, d, 0xd8d2c6); const fer = 0x23282c;
+      boite(x, y + 0.9, z + f * d, w, 0.05, 0.05, fer); for (const s of [-1, 1]) boite(x + s * w / 2, y + 0.9, z + f * d / 2, 0.05, 0.05, d, fer);
+      for (let i = 0; i <= 8; i++) boite(x - w / 2 + i * w / 8, y, z + f * d, 0.03, 0.9, 0.03, fer); matiere = null;
+    }
     function maison(p, cx, larg, sud, k) {
       const x0z = HZ[p.j] + TROTTOIR, x1z = HZ[p.j + 1] - TROTTOIR, f = sud ? 1 : -1, bord = sud ? x1z : x0z;
       const h1 = hash(k * 131 + 7), h2 = hash(k * 77 + 3), h3 = hash(k * 19 + 11);
@@ -157,7 +183,8 @@
         w = larg - 4; d = 9; recul = 5.5; const et = 4 + Math.floor(h3 * 3); h = et * 2.8 + 0.6; lot.cap = et * 2;
         const cz = bord - f * (recul + d / 2);
         boite(cx, 0.15, cz, w, h, d, mur, 0x77716b); boite(cx, h + 0.15, cz, w + 0.4, 0.5, d + 0.4, 0xe4dccf);
-        for (let e = 1; e < et; e++) for (const u of [-w / 4, w / 4]) boite(cx + u, e * 2.8 + 0.3, cz + f * (d / 2 + 0.55), 5, 0.9, 1.1, h1 < 0.5 ? 0x3f8f9e : 0xd98a45);
+        for (let e = 1; e < et; e++) for (const u of [-w / 4, w / 4]) boite(cx + u, e * 2.8 + 0.3, cz + f * (d / 2 + 0.55), 5, 0.14, 1.1, 0xcfc8ba), boite(cx + u, e * 2.8 + 0.42, cz + f * (d / 2 + 1.06), 5, 0.85, 0.06, h1 < 0.5 ? 0x5e8b93 : 0xc58a55);
+        boite(cx, 0.15, cz, w + 0.1, 0.5, d + 0.1, 0x8f897d);
         facade(cx, cz, w, d, et, 0.5, 2.8, lot, { pas: 3, porte: sud ? 's' : 'n', cotes: 'ns' });
         lot.cz = cz;
       } else if (p.q === 0) { // petite maison ouvrière
@@ -165,15 +192,17 @@
         const cz = bord - f * (recul + d / 2);
         boite(cx, 0.15, cz, w, h, d, mur); pignon(cx, h + 0.15, cz, w + 0.6, 2.2, d + 0.8, toit, mur);
         boite(cx + w * 0.3, h + 0.8, cz, 0.7, 2.1, 0.7, 0x8c5a48);
-        facade(cx, cz, w, d, h > 4 ? 2 : 1, 0.3, 2.8, lot, { pas: 3.2, porte: sud ? 's' : 'n', cotes: 'ns' });
+        facade(cx, cz, w, d, h > 4 ? 2 : 1, 0.3, 2.8, lot, { pas: 3.2, porte: sud ? 's' : 'n', cotes: 'ns', volets: h2 < 0.7 ? VOLETS[k % 6] : null });
         lot.cz = cz; lot.cap = 2;
       } else if (p.q === 1) { // maison de ville du Centre
         w = larg - 0.3; d = 9.5; recul = 3.6; const et = 2 + Math.floor(h3 * 2.6); h = et * 3 + 0.4; lot.cap = et;
         const cz = bord - f * (recul + d / 2);
         boite(cx, 0.15, cz, w, h, d, mur); pignon(cx, h + 0.15, cz, w, 2.8, d + 0.6, toit, mur);
-        boite(cx, 3.1, cz, w + 0.1, 0.22, d + 0.2, 0xffffff);
+        boite(cx, 3.1, cz, w + 0.1, 0.18, d + 0.2, 0xe8e1d2); boite(cx, h - 0.12, cz, w + 0.1, 0.27, d + 0.35, 0xe8e1d2); boite(cx, 0.15, cz, w + 0.06, 0.62, d + 0.12, 0xa8a092);
+        for (const u of (h3 < 0.6 ? [-w / 4, w / 4] : [0])) { const lz = cz + f * d * 0.3; boite(cx + u, h + 0.5, lz, 1.5, 1.35, 1.9, mur); pignon(cx + u, h + 1.85, lz, 1.9, 0.6, 2.3, toit, mur, true); lucarnes.push({ x: cx + u, y: h + 1.2, z: lz + f * 0.96, a: f > 0 ? 0 : Math.PI, w: 0.85, h: 0.95, site: lot }); }
+        if (et > 2 || h1 > 0.6) for (const j of new Set([0, Math.floor((w - 1) / 3) - 1])) balcon(cx + (j - (Math.floor((w - 1) / 3) - 1) / 2) * 3, 3.32, cz + f * d / 2, 1.9, 0.75, f);
         boite(cx + w * 0.33, h + 1.4, cz + 1, 0.8, 2.2, 0.8, 0x9b6650);
-        facade(cx, cz, w, d, et, 0.4, 3, lot, { pas: 3, lh: 1.6, porte: sud ? 's' : 'n', cotes: 'ns' });
+        facade(cx, cz, w, d, et, 0.4, 3, lot, { pas: 3, lh: 1.6, porte: sud ? 's' : 'n', cotes: 'ns', volets: h2 < 0.75 ? VOLETS[(k * 5 + 1) % 6] : null });
         lot.cz = cz;
       } else { // villa des Hauts
         w = Math.min(13, larg - 6); d = 8; recul = 6; h = 5.8;
@@ -196,6 +225,7 @@
       const za = devant + f * 0.8, zb = bord - f * 0.5;
       lot.zone = { x0: cx - w / 2 + 0.6, x1: cx + w / 2 - 0.6, z0: Math.min(za, zb), z1: Math.max(za, zb) };
       if (h2 > 0.35) arbre(cx + (h1 < 0.5 ? -1 : 1) * (larg / 2 - 1.6), bord - f * (recul + d + 2.6), 0.75 + h3 * 0.5, h1 > 0.85);
+      for (let i = 0; i < (p.q === 2 ? 5 : p.q === 1 ? 2 : 1); i++) { const a = hash(k * 41 + i * 7), b = hash(k * 43 + i * 11); buissons.push({ x: cx + (a < 0.5 ? -1 : 1) * (larg / 2 - 0.9 - b * 1.2), z: bord - f * (1.2 + hash(k * 47 + i) * (recul + d * 0.2)), t: 0.7 + b * 0.8 }); }
       if (h1 > 0.3) for (const c of [-1, 1]) { // massifs au pied de la façade
         const mx = cx + c * (w / 4 + 0.5), mz = devant + f * 0.32; boite(mx, 0.15, mz, w / 2 - 2.2, 0.3, 0.5, 0x4f7f45);
         for (let n = -1; n <= 1; n++) boite(mx + n * (w / 8 - 0.3), 0.42, mz, 0.34, 0.2, 0.34, [0xe8577a, 0xf2c84b, 0xffffff, 0xb46bd1][Math.floor(hash(k * 7 + n + c * 3) * 4)]);
@@ -243,15 +273,15 @@
           h = 6.5; w = 20; parvis(0x9a9c98); const px = cx - 11; boite(px, 0.15, cz, w, h, d, 0x3d7f8c); pignon(px, h + 0.15, cz, w + 1, 2.6, d + 1, 0xdfe4e6, 0x3d7f8c);
           facade(px, cz, w, d, 1, 1, 4.4, L, { pas: 4, lw: 2.4, porte: 's' });
           const teintes = [0xc9452f, 0x2d6ea3, 0xe0b23c, 0x4c8a5b, 0xd98a45];
-          for (let i = 0; i < 3; i++) for (let j = 0; j < 4; j++) for (let e = 0; e <= Math.floor(hash(i * 7 + j * 31) * 3); e++) boite(cx + 7 + i * 5, 0.15 + e * 2.6, z0 + 3 + j * 4.4, 2.5 * 1.7, 2.5, 3.6, teintes[Math.floor(hash(i * 5 + j * 11 + e * 3) * 5)]);
+          for (let i = 0; i < 3; i++) for (let j = 0; j < 4; j++) for (let e = 0; e <= Math.floor(hash(i * 7 + j * 31) * 3); e++) matiere = MAT.TOLE, boite(cx + 7 + i * 5, 0.15 + e * 2.6, z0 + 3 + j * 4.4, 2.5 * 1.7, 2.5, 3.6, teintes[Math.floor(hash(i * 5 + j * 11 + e * 3) * 5)]), matiere = null;
           solide(cx + 12, z0 + 9.6, 15, 18, 5);
           for (const gz of [cz - 22, cz + 24]) { // grues portuaires, de l'autre côté du quai
             const gx = cote + 1; for (const u of [-3.4, 3.4]) boite(gx, 0.2, gz + u, 1, 17, 1, 0xe0702f);
             boite(gx, 17, gz, 2, 1.6, 8.6, 0xe0702f); boite(gx + 9, 18.6, gz, 34, 1.4, 1.8, 0xe0702f); boite(gx - 4, 20, gz, 5, 2.6, 3, 0xf2efe6); boite(gx + 19, 10, gz, 0.15, 8.6, 0.15, 0x2b2f33); boite(gx + 19, 7.6, gz, 4.2, 2.5, 2.5, 0x2d6ea3);
           }
           const bx = cote + 21; // cargo
-          boite(bx, -2, cz, 13, 5, 74, 0x243b4a); boite(bx, 3, cz, 13.2, 0.7, 74.2, 0xc9452f); boite(bx, 3.7, cz + 30, 11, 9, 9, 0xf5f2ea); tube(bx, 12.7, cz + 31, 1.6, 1.3, 4, 8, 0xc9452f);
-          for (let i = 0; i < 9; i++) for (let j = 0; j < 3; j++) for (let e = 0; e < 1 + Math.floor(hash(i * 3 + j * 17) * 3); e++) boite(bx - 3.6 + j * 3.6, 3.7 + e * 2.5, cz + 20 - i * 6, 3.3, 2.4, 5.6, teintes[Math.floor(hash(i * 13 + j * 5 + e) * 5)]);
+          boite(bx, -2, cz, 13, 5, 74, 0x243b4a); boite(bx, 3, cz, 13.2, 0.7, 74.2, 0xc9452f); boite(bx, 3.7, cz + 30, 11, 9, 9, 0xf5f2ea); tube(bx, 12.7, cz + 31, 1.6, 1.3, 4, 8, 0xc9452f); facade(bx, cz + 30, 11, 9, 2, 5, 3.6, L, { pas: 2.2, lw: 1.3, lh: 1.1 });
+          for (let i = 0; i < 9; i++) for (let j = 0; j < 3; j++) for (let e = 0; e < 1 + Math.floor(hash(i * 3 + j * 17) * 3); e++) matiere = MAT.TOLE, boite(bx - 3.6 + j * 3.6, 3.7 + e * 2.5, cz + 20 - i * 6, 3.3, 2.4, 5.6, teintes[Math.floor(hash(i * 13 + j * 5 + e) * 5)]), matiere = null;
           L.gx = px; L.x = px; L.cx = px;
         } else if (n === 'Supermarché') {
           h = 6; d = 16; cz = z0 + 1 + d / 2; parvis(0x5d6368); boite(cx, 0.15, cz, w, h, d, 0xf2efe6, 0xa9b0b2); boite(cx, 4.4, cz + 0.2, w + 0.3, 1.9, d + 0.2, 0xd23c3a);
@@ -348,44 +378,20 @@
     // Trottoirs extérieurs, campagne, collines
     for (const z of [HZ[0] - 5.3, HZ[8] + 5.3]) boite((VX[0] + VX[11]) / 2, 0, z, VX[11] - VX[0] + 13.2, 0.15, 2.6, 0xbdb8ad);
     boite(VX[0] - 5.3, 0, PROF / 2, 2.6, 0.15, HZ[8] - HZ[0] + 8, 0xbdb8ad); boite(VX[11] + 5.3, 0, PROF / 2, 2.6, 0.15, HZ[8] - HZ[0] + 8, 0xbdb8ad);
-    for (let i = 0; i < 260; i++) {
+    for (let i = 0; i < 330; i++) {
       const a = hash(i * 3 + 1), b = hash(i * 7 + 2), c = hash(i * 11 + 5);
       const [x, z] = i % 3 === 0 ? [-10 - a * 150, b * 520 - 40] : [a * 720 - 90, i % 3 === 1 ? 10 - b * 140 : PROF - 8 + b * 140];
       if (x < cote - 8) arbre(x, z, 1 + c * 0.9, c > 0.5);
     }
-    {
-      const g = new T.Group();
-      for (let i = 0; i < 34; i++) {
-        const a = 1.75 + i / 33 * 2.75, d = 520 + hash(i * 5) * 330, h = 45 + hash(i * 9 + 1) * 110;
-        const m = new T.Mesh(new T.ConeGeometry(h * 2.1, h, 7), new T.MeshLambertMaterial({ color: i % 2 ? 0x6f9360 : 0x86a06c, flatShading: true }));
-        m.position.set(LARG / 2 + Math.cos(a) * d * 1.1, h / 2 - 6, PROF / 2 + Math.sin(a * 1) * d * (i % 2 ? 1 : 0.9)); m.rotation.y = i; g.add(m);
-      }
-      scene.add(g);
-    }
-
-    // La neige se dépose sur ce qui regarde vers le haut ; le vent balance le feuillage
-    const uNeige = { value: 0 }, uVent = { value: 0 }, uTemps = { value: 0 };
-    function exposer(mat, balance) {
-      mat.onBeforeCompile = s => {
-        s.uniforms.uNeige = uNeige; s.uniforms.uVent = uVent; s.uniforms.uTemps = uTemps;
-        s.vertexShader = 'varying float vHaut;uniform float uVent,uTemps;\n' + s.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
-          mat3 base3 = mat3(modelMatrix);
-          #ifdef USE_INSTANCING
-            base3 = base3 * mat3(instanceMatrix);
-            ${balance ? 'float ph = instanceMatrix[3].x * .13 + instanceMatrix[3].z * .17; transformed.xz += vec2(sin(uTemps * 2.3 + ph), sin(uTemps * 1.7 + ph)) * uVent * (transformed.y + 1.9) * .11;' : ''}
-          #endif
-          vHaut = normalize(base3 * normal).y;`);
-        s.fragmentShader = 'varying float vHaut;uniform float uNeige;\n' + s.fragmentShader.replace('#include <color_fragment>', `#include <color_fragment>
-          float clair = dot(diffuseColor.rgb, vec3(.33));
-          diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.86, .9, .95), uNeige * smoothstep(.35, .75, vHaut) * (.4 + .6 * smoothstep(.09, .2, clair)));`);
-      };
-      mat.customProgramCacheKey = () => 'expose' + !!balance; return mat;
-    }
-    scene.traverse(o => { if (o.isMesh && o !== mer) exposer(o.material); });
-    const matVille = exposer(new T.MeshLambertMaterial({ vertexColors: true }));
+    for (const x of [VX[0] + 60, VX[4] + 20, VX[7] + 10]) for (const c of [-1, 1]) arbre(x, (c < 0 ? HZ[0] : HZ[8]) + c * 11, 1.3);
+    for (let j = 0; j < 8; j++) for (const u of [0.22, 0.78]) { const z = lerp(HZ[j], HZ[j + 1], u); if (z > 232 && z < 308) continue; palmiers.push({ x: cote - 3.6, z, t: 0.9 + hash(j * 9 + u * 5) * 0.35 }); } // promenade du front de mer
+    const matVille = R.matiere(new T.MeshLambertMaterial({ vertexColors: true }), { ville: true });
+    { const blanc = new Float32Array(geoRelief.attributes.position.count * 3).fill(1); geoRelief.setAttribute('color', new T.BufferAttribute(blanc, 3)); const m = new T.Mesh(geoRelief, matVille); m.receiveShadow = true; scene.add(m); }
+    R.sol(-40, -20, 730, 480, solides.filter(s => s.y1 > 2), arbres.concat(palmiers.map(p => ({ ...p, t: 0.6 }))), lampes);
+    vitres.push(...lucarnes);
     for (const s of secteurs.values()) {
       const g = new T.BufferGeometry();
-      g.setAttribute('position', new T.Float32BufferAttribute(s.p, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(s.n, 3)); g.setAttribute('color', new T.Float32BufferAttribute(s.c, 3));
+      g.setAttribute('position', new T.Float32BufferAttribute(s.p, 3)); g.setAttribute('normal', new T.Float32BufferAttribute(s.n, 3)); g.setAttribute('color', new T.Float32BufferAttribute(s.c, 3)); g.setAttribute('mat', new T.Float32BufferAttribute(s.m, 1));
       const m = new T.Mesh(g, matVille); m.castShadow = m.receiveShadow = true; scene.add(m);
     }
     secteurs.clear();
@@ -405,46 +411,67 @@
       for (let i = 0; i < n; i++) poser(i, m);
       m.castShadow = !!ombre; m.frustumCulled = false; scene.add(m); return m;
     }
+    // Même chose pour ce qui ne bouge pas, réparti par carrés : ce qui est hors du champ (ou de la zone d'ombre) n'est pas dessiné.
+    // « portee » : distance au-delà de laquelle ces petits éléments ne se voient plus.
+    const carres = [];
+    function fixe(geo, mat, n, poser, ombre, portee = 1e9, cote = 125) {
+      const cases = new Map(), ou = [], mats = [], teintes = []; poser && [...Array(n).keys()].forEach(i => poser(i, { setMatrixAt(k, m) { mats[k] = m.clone(); }, setColorAt(k, c) { teintes[k] = c.clone(); } }));
+      mats.forEach((m, i) => { const k = Math.floor(m.elements[12] / cote) + ':' + Math.floor(m.elements[14] / cote); if (!cases.has(k)) cases.set(k, []); cases.get(k).push(i); });
+      const l = []; for (const idx of cases.values()) {
+        const m = new T.InstancedMesh(geo, mat, idx.length); idx.forEach((i, k) => { m.setMatrixAt(k, mats[i]); if (teintes[i]) m.setColorAt(k, teintes[i]); ou[i] = [m, k]; });
+        m.castShadow = !!ombre; m.computeBoundingSphere(); m.boundingSphere.radius += 1; m.portee = portee; scene.add(m); l.push(m); carres.push(m);
+      }
+      return { count: n, setColorAt(i, c) { ou[i][0].setColorAt(ou[i][1], c); }, fini() { for (const m of l) m.instanceColor.needsUpdate = true; }, set retire(v) { for (const m of l) m.retire = v; }, set receiveShadow(v) { for (const m of l) m.receiveShadow = v; } };
+    }
+    function trier() { const p = cam.position; for (const m of carres) { const s = m.boundingSphere; m.visible = !m.retire && Math.hypot(s.center.x - p.x, s.center.y - p.y, s.center.z - p.z) - s.radius < m.portee; } }
     const poseM = (m, i, x, y, z, a, sx, sy, sz) => m.setMatrixAt(i, M.compose(P3.set(x, y, z), Q.setFromAxisAngle(HAUT, a), S3.set(sx, sy, sz)));
-    const mou = () => new T.MeshLambertMaterial({ flatShading: true });
-    const feuillus = arbres.filter(a => !a.pin), pins = arbres.filter(a => a.pin);
-    const vert = (m, i, h) => m.setColorAt(i, C.setHSL(0.25 + h * 0.06, 0.36 + h * 0.12, 0.3 + h * 0.12));
-    repete(new T.CylinderGeometry(0.16, 0.24, 2.4, 5), new T.MeshLambertMaterial({ color: 0x7a5a40 }), arbres.length, (i, m) => { const a = arbres[i]; poseM(m, i, a.x, 1.1 * a.t, a.z, 0, a.t, a.t, a.t); }, true);
-    const feuillages = repete(new T.IcosahedronGeometry(1.9, 1), exposer(mou(), true), feuillus.length, (i, m) => { const a = feuillus[i], h = hash(i * 3 + 8); poseM(m, i, a.x, 3.7 * a.t, a.z, h * 6, a.t, a.t * (0.95 + h * 0.4), a.t); vert(m, i, h); }, true);
-    repete(new T.ConeGeometry(1.7, 5.6, 7), exposer(mou(), true), pins.length, (i, m) => { const a = pins[i], h = hash(i * 3 + 9); poseM(m, i, a.x, 4.4 * a.t, a.z, h * 6, a.t, a.t, a.t); m.setColorAt(i, C.setHSL(0.36, 0.3, 0.22 + h * 0.08)); }, true);
-    repete(new T.BoxGeometry(1.75, 0.62, 4.1), new T.MeshLambertMaterial(), voitures.length, (i, m) => { const v = voitures[i]; poseM(m, i, v.x, 0.68, v.z, v.a, 1, 1, 1); m.setColorAt(i, C.set(v.c)); }, true);
-    repete(new T.BoxGeometry(1.55, 0.6, 2.1), new T.MeshLambertMaterial({ color: 0x26343d }), voitures.length, (i, m) => { const v = voitures[i]; poseM(m, i, v.x - Math.sin(v.a) * 0.25, 1.26, v.z - Math.cos(v.a) * 0.25, v.a, 1, 1, 1); }, false);
-repete(new T.CylinderGeometry(0.33, 0.33, 0.24, 10).rotateZ(Math.PI / 2), new T.MeshLambertMaterial({ color: 0x1b1f22 }), voitures.length * 4, (i, m) => { // roues
-      const v = voitures[i >> 2], u = i & 1 ? 0.8 : -0.8, w = i & 2 ? 1.3 : -1.3, c = Math.cos(v.a), s = Math.sin(v.a); poseM(m, i, v.x + c * u + s * w, 0.36, v.z - s * u + c * w, v.a, 1, 1, 1);
-    }, false);
-    repete(new T.CylinderGeometry(0.06, 0.09, 4.4, 5), new T.MeshLambertMaterial({ color: 0x39444b }), lampes.length, (i, m) => poseM(m, i, lampes[i][0], 2.3, lampes[i][1], 0, 1, 1, 1), false);
+    const details = []; // petits éléments retirés si l'appareil peine
+    const feuillus = arbres.filter(a => !a.pin), pins = arbres.filter(a => a.pin), matCaduc = R.feuille(false, true), matFeuille = R.feuille(false), matPin = R.feuille(true);
+    const matBois = R.matiere(new T.MeshLambertMaterial({ color: 0x6b5644 }));
+    fixe(R.tronc, matBois, arbres.length, (i, m) => { const a = arbres[i]; poseM(m, i, a.x, 1.3 * a.t, a.z, hash(i) * 6, a.t, a.t, a.t); }, true);
+    fixe(R.branches, matBois, arbres.length, (i, m) => { const a = arbres[i]; poseM(m, i, a.x, 1.3 * a.t, a.z, hash(i) * 6, a.t, a.t, a.t); }, false, 260);
+    // Trois silhouettes de feuillus ; chaque maillage garde le rang de ses arbres pour la couleur des saisons
+    const feuillages = R.couronnes.map((g, s) => { const l = feuillus.map((a, i) => i).filter(i => i % 3 === s); const m = fixe(g, matCaduc, l.length, (n, m) => { const a = feuillus[l[n]], h = hash(l[n] * 3 + 8); poseM(m, n, a.x, 4.1 * a.t, a.z, h * 6, a.t * 1.12, a.t * (1 + h * 0.3), a.t * 1.12); m.setColorAt(n, C.set(0xffffff)); }, true); m.rangs = l; return m; });
+    fixe(R.conifere, matPin, pins.length, (i, m) => { const a = pins[i], h = hash(i * 3 + 9); poseM(m, i, a.x, 4.6 * a.t, a.z, h * 6, a.t * 1.05, a.t * 1.2, a.t * 1.05); m.setColorAt(i, C.setHSL(0.3 + h * 0.05, 0.36, 0.2 + h * 0.07)); }, true);
+    details.push(fixe(R.buisson, matFeuille, buissons.length, (i, m) => { const a = buissons[i], h = hash(i * 5 + 2); poseM(m, i, a.x, 0.5 * a.t, a.z, h * 6, a.t, a.t, a.t); m.setColorAt(i, h > 0.86 ? C.setHSL(0.93, 0.42, 0.56) : C.setHSL(0.24 + h * 0.08, 0.42, 0.27 + h * 0.08)); }, false, mobile ? 190 : 320));
+    // Bois sur les collines, au loin
+    fixe(R.buisson, matFeuille, mobile ? 420 : 760, (i, m) => {
+      let x = 0, z = 0, y = -1; for (let e = 0; e < 12 && y < 3; e++) { x = cote - 260 - hash(i * 3 + e * 71) * 760; z = PROF / 2 + (hash(i * 7 + e * 37) - 0.5) * 1700; if (x > -170 && z > -170 && z < PROF + 170) { y = -1; continue; } y = geoRelief.alt(x, z); }
+      const h = hash(i * 11), t = 7 + h * 6; poseM(m, i, x, y + t * 0.24, z, h * 6, t, t * 0.9, t); m.setColorAt(i, C.setHSL(0.24 + h * 0.07, 0.36, 0.17 + h * 0.09));
+    }, false, 1e9, 420);
+    // Palmiers du front de mer
+    const palmes = fixe(R.palme, R.matiere(new T.MeshLambertMaterial({ vertexColors: true, side: T.DoubleSide }), { balance: true, feuille: true }), palmiers.length, (i, m) => { const a = palmiers[i]; poseM(m, i, a.x, 7.4 * a.t, a.z, hash(i * 3) * 6, a.t, a.t, a.t); }, true);
+    fixe(R.stipe, matBois, palmiers.length, (i, m) => { const a = palmiers[i]; poseM(m, i, a.x, 0, a.z, hash(i * 3) * 6, a.t, a.t, a.t); }, true);
+    fixe(R.berline, R.matAuto, voitures.length, (i, m) => { const v = voitures[i]; poseM(m, i, v.x, 0.02, v.z, v.a, 1, 1, 1); m.setColorAt(i, C.set(v.c)); }, true);
+    const fonte = R.matiere(new T.MeshLambertMaterial({ color: 0x2c3438 }));
+    fixe(R.lampadaire, fonte, lampes.length, (i, m) => poseM(m, i, lampes[i][0], 0.1, lampes[i][1], 0, 1, 1, 1), true);
+    // Appuis de fenêtre et volets
+    const appuis = vitres.filter(v => v.w < 1.6 && v.h > 1.2);
+    details.push(fixe(R.cube(1, 1, 1, 0, 0, 0), R.matiere(new T.MeshLambertMaterial({ color: 0xd9d3c6 })), appuis.length, (i, m) => { const v = appuis[i]; poseM(m, i, v.x + Math.sin(v.a) * 0.05, v.y - v.h / 2 - 0.1, v.z + Math.cos(v.a) * 0.05, v.a, v.w + 0.34, 0.1, 0.24); }, false, mobile ? 150 : 280));
+    fixe(R.volet, R.matiere(new T.MeshLambertMaterial(), { ville: true }), volets.length, (i, m) => { const v = volets[i]; poseM(m, i, v.x, v.y, v.z, 0, 0.56, v.h, 1); m.setColorAt(i, C.set(v.c)); }, false);
     const matLampe = new T.MeshBasicMaterial({ color: 0xffffff });
-    repete(new T.SphereGeometry(0.24, 7, 5), matLampe, lampes.length, (i, m) => poseM(m, i, lampes[i][0], 4.6, lampes[i][1], 0, 1, 1, 1), false);
-    const halo = (() => { const c = document.createElement('canvas'); c.width = c.height = 64; const x = c.getContext('2d'), g = x.createRadialGradient(32, 32, 0, 32, 32, 32); g.addColorStop(0, 'rgba(255,214,140,1)'); g.addColorStop(0.5, 'rgba(255,196,110,.35)'); g.addColorStop(1, 'rgba(255,190,100,0)'); x.fillStyle = g; x.fillRect(0, 0, 64, 64); return new T.CanvasTexture(c); })();
-    const matHalo = new T.MeshBasicMaterial({ map: halo, transparent: true, blending: T.AdditiveBlending, depthWrite: false, opacity: 0, fog: false });
-    const halos = repete(new T.PlaneGeometry(13, 13).rotateX(-Math.PI / 2), matHalo, lampes.length, (i, m) => poseM(m, i, lampes[i][0], 0.24, lampes[i][1], 0, 1, 1, 1), false);
-    const meshVitres = repete(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial(), vitres.length, (i, m) => { const v = vitres[i]; poseM(m, i, v.x, v.y, v.z, v.a, v.w, v.h, 1); m.setColorAt(i, C.set(0x5f7f8d)); }, false);
-    const bouffees = repete(new T.IcosahedronGeometry(1, 1), new T.MeshLambertMaterial({ color: 0xe9e7e2, transparent: true, opacity: 0.55, depthWrite: false }), fumees.length * 6, () => {}, false);
+    fixe(R.cube(0.2, 0.24, 0.2, 0, 0, 0), matLampe, lampes.length, (i, m) => poseM(m, i, lampes[i][0], 4.46, lampes[i][1], 0, 1, 1, 1), false);
+    // Halo autour de chaque lanterne la nuit
+    const matHalo = new T.PointsMaterial({ map: R.tache(255, 200, 120), size: 5, transparent: true, blending: T.AdditiveBlending, depthWrite: false, opacity: 0, fog: false, toneMapped: false });
+    const halos = new T.Points(new T.BufferGeometry().setAttribute('position', new T.Float32BufferAttribute(lampes.flatMap(l => [l[0], 4.46, l[1]]), 3)), matHalo); halos.frustumCulled = false; scene.add(halos);
+    const meshVitres = fixe(new T.PlaneGeometry(1, 1), R.matVitre, vitres.length, (i, m) => { const v = vitres[i]; poseM(m, i, v.x, v.y, v.z, v.a, v.w + 0.12, v.h + 0.12, 1); m.setColorAt(i, C.setRGB(0, hash(i * 13 + 5), v.w > 1.75 ? 1 : 0)); }, false); meshVitres.receiveShadow = true;
+    const bouffees = repete(new T.PlaneGeometry(4.4, 4.4), new T.MeshLambertMaterial({ color: 0xe9e7e2, map: R.tache(255, 255, 255), transparent: true, opacity: 0.5, depthWrite: false, side: T.DoubleSide }), fumees.length * 6, () => {}, false);
 
     // Feuillage selon la date de la simulation : printemps clair, été vert, automne roux, hiver gris-brun
-    const SAISONS = [[0.09, 0.12, 0.42], [0.25, 0.44, 0.45], [0.28, 0.4, 0.33], [0.075, 0.62, 0.42]]; // hiver, printemps, été, automne
+    const SAISONS = [[0.09, 0.2, 0.3], [0.235, 0.52, 0.36], [0.255, 0.5, 0.27], [0.075, 0.68, 0.36]]; // hiver, printemps, été, automne
     let moisVu = -1;
     function saison(jour) {
-      const q = Math.floor(jour % 365 / 10); if (q === moisVu) return; moisVu = q;
+      const q = Math.floor(jour % 365 / 10); if (q === moisVu) return; moisVu = q; { const j = (jour % 365) / 365; u3.uNu.value = j > 0.5 ? lisse(0.84, 0.95, j) : 1 - lisse(0.18, 0.31, j); }
       const x = ((jour % 365) / 365 * 4 + 3.65) % 4, i = Math.floor(x), k = lisse(0.55, 1, x - i), a = SAISONS[i], b = SAISONS[(i + 1) % 4];
       const A = new T.Color().setHSL(...a), B = new T.Color().setHSL(...b);
-      for (let n = 0; n < feuillus.length; n++) { const h = hash(n * 3 + 8); feuillages.setColorAt(n, C.copy(A).lerp(B, clamp(k * 1.6 - h * 0.6, 0, 1)).offsetHSL((h - 0.5) * 0.04, 0, (h - 0.5) * 0.1)); }
-      feuillages.instanceColor.needsUpdate = true;
+      for (const f of feuillages) { for (let i = 0; i < f.count; i++) { const h = hash(f.rangs[i] * 3 + 8); f.setColorAt(i, C.copy(A).lerp(B, clamp(k * 1.6 - h * 0.6, 0, 1)).offsetHSL((h - 0.5) * 0.05, 0, (h - 0.5) * 0.09)); }
+      f.fini(); }
     }
 
     // Nuages et mouettes
-    const matNuage = new T.MeshLambertMaterial({ color: 0xffffff, emissive: 0x8a96a0, flatShading: true, fog: false });
-    const nuages = repete(new T.IcosahedronGeometry(1, 1), matNuage, 48, () => {}, false);
     const mouettes = (() => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute([0, 0, 0.35, 0, 0, -0.35, 1.5, 1, -0.25, 0, 0, 0.35, -1.5, 1, -0.25, 0, 0, -0.35], 3)); return repete(g, new T.MeshBasicMaterial({ color: 0xf6f6f2, side: T.DoubleSide }), 12, () => {}, false); })();
     function ambiance() {
-      const gros = 0.35 + temps3.couvert * 2.1, houle = 1 + temps3.vent * 2;
-      for (let i = 0; i < 48; i++) { const n = i >> 2, j = i & 3, x = ((hash(n * 7 + 1) * 1900 + temps * 2.2) % 1900) - 640, r = 16 + hash(n * 5) * 16, w = r * (1 - j * 0.17); poseM(nuages, i, x + (j - 1.5) * r * 1.15, 190 + hash(n * 3) * 60 + (j & 1) * r * 0.25, hash(n * 11 + 2) * 1500 - 560, i, w * 1.3 * gros, w * 0.55 * gros, w * gros); }
-      nuages.instanceMatrix.needsUpdate = true; matNuage.emissive.setHex(0x8a96a0).multiplyScalar((1 - nuit * 0.93) * (1 - temps3.couvert * 0.45)); matNuage.color.setScalar(1 - temps3.couvert * 0.35);
+      const houle = 1 + temps3.vent * 2;
       mouettes.visible = nuit < 0.7 && temps3.pluie < 0.3 && temps3.brume < 0.6;
       for (let i = 0; i < 12; i++) { const a = temps * (0.16 + hash(i) * 0.12) + i * 1.7, r = 16 + hash(i * 3 + 1) * 34, k = 0.9; poseM(mouettes, i, cote + 14 + Math.cos(a) * r, 20 + hash(i * 5) * 16 + Math.sin(a * 2) * 2, 250 + (i % 3) * 55 + Math.sin(a) * r, -a, k, k * (0.35 + Math.sin(temps * 7 + i * 2) * 0.45), k); }
       mouettes.instanceMatrix.needsUpdate = true;
@@ -487,11 +514,11 @@ repete(new T.CylinderGeometry(0.33, 0.33, 0.24, 10).rotateZ(Math.PI / 2), new T.
       x.couvert = m.humide ? lerp(m.couvert * 0.62, m.couvert, m.neige ? 1 : Math.min(1, a / 0.6)) : Math.max(m.couvert, x.brume * 0.8);
       x.sol = m.neige ? lisse(m.plages[0][0], m.plages[0][0] + 4, h) * 0.95 : temps3.veille; // la neige d'hier tient s'il fait froid
       let s = 0; if (!m.neige) for (const [d, f] of m.plages) if (h > d) s = Math.max(s, Math.min(1, (h - d) * 1.5) * (1 - lisse(f, f + 3, h))); x.mouille = s;
-      uNeige.value = x.sol; uVent.value = x.vent * x.vent; uTemps.value = temps;
+      u3.uNeige.value = x.sol; u3.uVent.value = x.vent * x.vent; u3.uTemps.value = temps; u3.uMouille.value = x.mouille; u3.uCouvert.value = x.couvert;
       uChute.uT.value = temps % 600; uChute.uCam.value.copy(cam.position); uChute.uDerive.value = 1 + x.vent * 7; uChute.uForce.value = a; uChute.uEchelle.value = rendu.getPixelRatio() * H / 700;
       uChute.uTeinte.value.set(m.neige ? 0xffffff : 0xcfe0ea).multiplyScalar(lerp(1, 0.55, nuit));
       gouttes.visible = x.pluie > 0.02; flocons.visible = x.neige > 0.02;
-      matVille.color.setScalar(1 - x.mouille * 0.24); matFlaque.opacity = x.mouille * 0.55; flaques.visible = x.mouille > 0.02; matFlaque.color.copy(uCiel.bas.value).lerp(uCiel.haut.value, 0.4);
+      matFlaque.opacity = x.mouille * 0.4; flaques.visible = x.mouille > 0.02; matFlaque.color.copy(u3.uBas.value).lerp(u3.uHaut.value, 0.4);
       lueur = Math.max(0, lueur - dt * 2.2);
       if (m.orage && a > 0.4 && (prochain -= dt) < 0) { // un éclair doux, jamais plus d'un toutes les 8 secondes
         prochain = 8 + Math.random() * 12; lueur = calme ? 0 : 1; const d = cam.getWorldDirection(P3), g = Math.atan2(d.x, d.z) + (Math.random() - 0.5) * 0.9, p = eclair.geometry.attributes.position; let ex = cam.position.x + Math.sin(g) * 420, ez = cam.position.z + Math.cos(g) * 420;
@@ -512,10 +539,10 @@ repete(new T.CylinderGeometry(0.33, 0.33, 0.24, 10).rotateZ(Math.PI / 2), new T.
       [v.x, v.z] = pts[v.i]; roulantes.push(v);
     }
     const nR = roulantes.length, matPhare = new T.MeshBasicMaterial({ color: 0xffffff }), matFeu = new T.MeshBasicMaterial({ color: 0xc02020 });
-    const rCaisse = repete(new T.BoxGeometry(1.75, 0.62, 4.1), new T.MeshLambertMaterial(), nR, (i, m) => m.setColorAt(i, C.set(roulantes[i].camion ? 0xf2efe6 : roulantes[i].c)), true);
-    const rCabine = repete(new T.BoxGeometry(1.55, 0.6, 2.1), new T.MeshLambertMaterial(), nR, (i, m) => m.setColorAt(i, C.set(roulantes[i].camion ? 0xf2efe6 : 0x26343d)), true);
-    const rRoues = repete(new T.CylinderGeometry(0.33, 0.33, 0.24, 10).rotateZ(Math.PI / 2), new T.MeshLambertMaterial({ color: 0x1b1f22 }), nR * 4, () => {}, false);
-    const rPhares = repete(new T.BoxGeometry(1.5, 0.14, 0.06), matPhare, nR, () => {}, false), rFeux = repete(new T.BoxGeometry(1.5, 0.14, 0.06), matFeu, nR, () => {}, false);
+    const cars = roulantes.filter(v => !v.camion), camions = roulantes.filter(v => v.camion); // une forme par type de véhicule
+    const rCaisse = repete(R.berline, R.matAuto, cars.length, (i, m) => m.setColorAt(i, C.set(cars[i].c)), true), rFourgon = repete(R.fourgon, R.matAuto, camions.length, (i, m) => m.setColorAt(i, C.set(i % 2 ? 0xe9e6dd : 0x9db3bf)), true);
+    cars.forEach((v, i) => { v.m = rCaisse; v.n = i; }); camions.forEach((v, i) => { v.m = rFourgon; v.n = i; });
+    const rPhares = repete(R.feux, matPhare, nR, () => {}, false), rFeux = repete(R.feux, matFeu, nR, () => {}, false);
     function circulation(dt) {
       for (let i = 0; i < nR; i++) {
         const v = roulantes[i]; let q = v.pts[(v.i + 1) % v.pts.length], libreDevant = 14;
@@ -528,55 +555,52 @@ repete(new T.CylinderGeometry(0.33, 0.33, 0.24, 10).rotateZ(Math.PI / 2), new T.
         while (d > 0) { q = v.pts[(v.i + 1) % v.pts.length]; const dx = q[0] - v.x, dz = q[1] - v.z, l = Math.hypot(dx, dz); if (l <= d) { v.x = q[0]; v.z = q[1]; v.i = (v.i + 1) % v.pts.length; d -= l; } else { v.x += dx / l * d; v.z += dz / l * d; d = 0; v.vx = dx / l; v.vz = dz / l; } }
         if (v.vx !== undefined) { const f = 1 - Math.exp(-dt * 7); v.dx += (v.vx - v.dx) * f; v.dz += (v.vz - v.dz) * f; const l = Math.hypot(v.dx, v.dz) || 1; v.dx /= l; v.dz /= l; }
         const a = Math.atan2(v.dx, v.dz), c = v.dz, s = v.dx, k = v.camion;
-        poseM(rCaisse, i, v.x, 0.68, v.z, a, 1, 1, 1); poseM(rCabine, i, v.x - s * (k ? 0.5 : 0.25), k ? 1.55 : 1.26, v.z - c * (k ? 0.5 : 0.25), a, k ? 1.1 : 1, k ? 2 : 1, k ? 1.4 : 1);
-        for (let n = 0; n < 4; n++) { const u = n & 1 ? 0.8 : -0.8, w = n & 2 ? 1.3 : -1.3; poseM(rRoues, i * 4 + n, v.x + c * u + s * w, 0.36, v.z - s * u + c * w, a, 1, 1, 1); }
-        poseM(rPhares, i, v.x + s * 2.06, 0.76, v.z + c * 2.06, a, 1, 1, 1); poseM(rFeux, i, v.x - s * 2.06, 0.76, v.z - c * 2.06, a, 1, 1, 1);
+        poseM(v.m, v.n, v.x, 0.02, v.z, a, 1, 1, 1); const L = k ? 2.32 : 2.05;
+        poseM(rPhares, i, v.x + s * L, 0.72, v.z + c * L, a, 1, 1, 1); poseM(rFeux, i, v.x - s * L, 0.78, v.z - c * L, a, 1, 1, 1);
       }
-      for (const m of [rCaisse, rCabine, rRoues, rPhares, rFeux]) m.instanceMatrix.needsUpdate = true;
-      matPhare.color.set(0xb9c0c0).lerp(C.set(0xfff2c4), Math.max(nuit, temps3.brume, temps3.pluie));
+      for (const m of [rCaisse, rFourgon, rPhares, rFeux]) m.instanceMatrix.needsUpdate = true;
+      matPhare.color.set(0xb9c0c0).lerp(C.set(0xfff2c4).multiplyScalar(2), Math.max(nuit, temps3.brume, temps3.pluie));
     }
 
     // ---------- Ciel et lumière ----------
-    const uCiel = { haut: { value: new T.Color() }, bas: { value: new T.Color() }, soleil: { value: new T.Vector3(0, 1, 0) }, eclat: { value: new T.Color() } };
-    const ciel = new T.Mesh(new T.SphereGeometry(1500, 24, 14), new T.ShaderMaterial({
-      side: T.BackSide, depthWrite: false, fog: false, uniforms: uCiel,
-      vertexShader: 'varying vec3 d;void main(){d=normalize(position);gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
-      fragmentShader: 'uniform vec3 haut,bas,soleil,eclat;varying vec3 d;void main(){vec3 n=normalize(d);float k=pow(clamp(n.y,0.,1.),.55);float s=max(dot(n,soleil),0.);vec3 c=mix(bas,haut,k)+eclat*(pow(s,900.)*1.6+pow(s,14.)*.28);gl_FragColor=vec4(c,1.);\n#include <colorspace_fragment>\n}'
-    }));
-    ciel.frustumCulled = false; ciel.renderOrder = -2; scene.add(ciel);
+    const ciel = R.ciel; scene.add(ciel);
     const etoiles = (() => { const p = []; for (let i = 0; i < 500; i++) { const a = hash(i * 3) * 6.283, y = 0.08 + hash(i * 7 + 1) * 0.92, r = Math.sqrt(1 - y * y); p.push(Math.cos(a) * r * 1300, y * 1300, Math.sin(a) * r * 1300); } const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(p, 3)); return new T.Points(g, new T.PointsMaterial({ color: 0xffffff, size: 2, sizeAttenuation: false, transparent: true, fog: false, depthWrite: false })); })();
     etoiles.renderOrder = -1; etoiles.frustumCulled = false; scene.add(etoiles);
     const hemi = new T.HemisphereLight(0xffffff, 0x8a8a70, 1.6), soleil = new T.DirectionalLight(0xffffff, 2.6);
-    soleil.castShadow = true; soleil.shadow.mapSize.set(mobile ? 1024 : 2048, mobile ? 1024 : 2048); soleil.shadow.bias = -0.0006; soleil.shadow.normalBias = 0.25;
-    { const o = soleil.shadow.camera; o.left = o.bottom = -85; o.right = o.top = 85; o.near = 10; o.far = 460; }
+    soleil.castShadow = true; soleil.shadow.mapSize.set(mobile ? 1536 : 2048, mobile ? 1536 : 2048); soleil.shadow.bias = -0.0006; soleil.shadow.normalBias = 0.25;
+    { const o = soleil.shadow.camera; o.left = o.bottom = -85; o.right = o.top = 85; o.near = 10; o.far = 520; }
     scene.add(hemi, soleil, soleil.target);
 
-    const CJ = { hautN: new T.Color(0x0b1733), hautJ: new T.Color(0x3f8fc9), basN: new T.Color(0x24375a), basJ: new T.Color(0xcfe6ee), basA: new T.Color(0xf6b27c), solJ: new T.Color(0xfff1d8), solA: new T.Color(0xffa257), hemN: new T.Color(0x6f8fd0), hemJ: new T.Color(0xffffff) };
-    let nuit = 0;
+    // Teintes du ciel et de la lumière : journée claire, heure dorée, crépuscule, nuit
+    const CJ = { hautN: new T.Color(0x0a1330), hautJ: new T.Color(0x2f7dc4), hautA: new T.Color(0x5a6fa8), basN: new T.Color(0x1f2f52), basJ: new T.Color(0xc4e0ee), basA: new T.Color(0xffa35c), basR: new T.Color(0xf07f7a), solJ: new T.Color(0xffe9c4), solA: new T.Color(0xff9a48), hemN: new T.Color(0x5f7fc8), hemJ: new T.Color(0xcfe4ff), hemA: new T.Color(0xe9c3c4) };
+    let nuit = 0, etendue = 0;
     function lumiere(h, foc) {
-      const m = temps3.m, cv = temps3.couvert, br = temps3.brume, a = clamp((h - m.lever) / (m.coucher - m.lever) * Math.PI, -1.5708, 4.7124), elev = Math.sin(a), jour = lisse(-0.12, 0.22, elev), aube = lisse(-0.2, 0.05, elev) * (1 - lisse(0.08, 0.5, elev));
-      nuit = 1 - jour;
-      uCiel.haut.value.lerpColors(CJ.hautN, CJ.hautJ, jour);
-      uCiel.bas.value.lerpColors(CJ.basN, CJ.basJ, jour).lerp(CJ.basA, aube * 0.75 * (1 - cv));
-      const gris = Math.max(lisse(0.2, 0.85, cv), br), sombre = 1 - temps3.pluie * 0.32; // ciel bouché
-      C.set(0xb3bfc6).multiplyScalar(sombre * lerp(0.09, 1, jour)); uCiel.haut.value.lerp(C, gris * 0.92); C.set(0xc9d1d4).multiplyScalar(sombre * lerp(0.13, 1, jour)); uCiel.bas.value.lerp(C, gris);
-      if (m.canicule) uCiel.bas.value.lerp(C.set(0xf3dfb4).multiplyScalar(lerp(0.15, 1, jour)), 0.45);
-      if (lueur) { C.set(0xdcd8ff); uCiel.haut.value.lerp(C, lueur * 0.45); uCiel.bas.value.lerp(C, lueur * 0.45); }
-      const y = Math.max(elev, 0.22); // les ombres restent d'une longueur raisonnable
-      P3.set(Math.cos(a), y, 0.5).normalize();
-      uCiel.soleil.value.set(Math.cos(a), elev, 0.5).normalize(); uCiel.eclat.value.copy(CJ.solA).lerp(CJ.solJ, jour).multiplyScalar(lisse(-0.15, 0.05, elev) * (1 - gris));
-      soleil.intensity = 2.7 * lisse(0, 0.25, elev) * (1 - Math.min(1, gris * 1.05) * 0.9) + 0.001; soleil.color.lerpColors(CJ.solA, CJ.solJ, lisse(0.05, 0.5, elev));
-      const pas = 170 / soleil.shadow.mapSize.x * 4, fx = Math.round(foc.x / pas) * pas, fz = Math.round(foc.z / pas) * pas;
-      soleil.target.position.set(fx, 0, fz); soleil.position.set(fx + P3.x * 230, P3.y * 230, fz + P3.z * 230);
-      hemi.intensity = lerp(1.15, 1.75 + gris * 0.55 - temps3.pluie * 0.45, jour) + lueur * 1.2; hemi.color.lerpColors(CJ.hemN, CJ.hemJ, jour); hemi.groundColor.set(0x8a8a70).multiplyScalar(lerp(0.45, 1, jour));
-      scene.fog.color.copy(uCiel.bas.value); const voile = Math.max(temps3.pluie * 0.45, temps3.neige * 0.75);
-      scene.fog.near = lerp(lerp(220, 60, voile), 4, br); scene.fog.far = lerp(lerp(900, 420, voile), 95, Math.sqrt(br));
-      etoiles.material.opacity = nuit * 0.9 * (1 - Math.min(1, gris * 1.2)); etoiles.visible = nuit > 0.02;
-      matHalo.opacity = nuit * 0.55; halos.visible = nuit > 0.02;
-      matLampe.color.set(0xd8dcda).lerp(C.set(0xffd993), nuit);
-      mer.material.color.set(0x2f86a6).lerp(C.set(0x3f5f86), nuit);
+      const m = temps3.m, cv = temps3.couvert, br = temps3.brume, a = clamp((h - m.lever) / (m.coucher - m.lever) * Math.PI, -1.5708, 4.7124), elev = Math.sin(a), jour = lisse(-0.16, 0.2, elev), aube = lisse(-0.17, -0.01, elev) * (1 - lisse(0.1, 0.62, elev));
+      nuit = 1 - jour; const haut = u3.uHaut.value, bas = u3.uBas.value;
+      haut.lerpColors(CJ.hautN, CJ.hautJ, jour).lerp(CJ.hautA, aube * 0.55 * (1 - cv));
+      bas.lerpColors(CJ.basN, CJ.basJ, jour).lerp(C.copy(CJ.basR).lerp(CJ.basA, lisse(-0.1, 0.12, elev)), aube * 0.8 * (1 - cv));
+      const gris = Math.max(lisse(0.3, 0.9, cv), br), sombre = 1 - temps3.pluie * 0.32; // ciel bouché
+      C.set(0xa9b6be).multiplyScalar(sombre * lerp(0.07, 1, jour)); haut.lerp(C, gris * 0.92); C.set(0xc5ced2).multiplyScalar(sombre * lerp(0.1, 1, jour)); bas.lerp(C, gris);
+      if (m.canicule) bas.lerp(C.set(0xf3dfb4).multiplyScalar(lerp(0.1, 1, jour)), 0.45);
+      if (lueur) { C.set(0xdcd8ff); haut.lerp(C, lueur * 0.45); bas.lerp(C, lueur * 0.45); }
+      const y = Math.max(elev, 0.24); // les ombres restent d'une longueur raisonnable
+      P3.set(Math.cos(a), y, 0.55).normalize();
+      u3.uSoleil.value.set(Math.cos(a), elev, 0.55).normalize(); u3.uLune.value.set(-0.45, 0.42, -0.78).normalize();
+      const dore = lisse(0.02, 0.62, elev), force = lisse(-0.04, 0.16, elev);
+      u3.uEclat.value.copy(CJ.solA).lerp(CJ.solJ, dore).multiplyScalar(lisse(-0.14, 0.04, elev) * (1 - gris)); u3.uNuit.value = nuit; u3.uAube.value = aube * (1 - gris); u3.uJour.value = jour;
+      soleil.intensity = 5.2 * force * (1 - Math.min(1, gris * 1.05) * 0.9) + 0.001; soleil.color.lerpColors(CJ.solA, CJ.solJ, dore);
+      // Ombres : plus nettes quand on est près du sol, plus étendues quand on s'élève
+      const demi = suivi != null ? 38 : cam.position.y < 9 ? 55 : cam.position.y < 28 ? 85 : 135;
+      if (demi !== etendue) { etendue = demi; const o = soleil.shadow.camera; o.left = o.bottom = -demi; o.right = o.top = demi; o.updateProjectionMatrix(); soleil.shadow.normalBias = 0.1 + demi / 550; }
+      const pas = 2 * demi / soleil.shadow.mapSize.x * 4, fx = Math.round(foc.x / pas) * pas, fz = Math.round(foc.z / pas) * pas;
+      soleil.target.position.set(fx, 0, fz); soleil.position.set(fx + P3.x * 260, P3.y * 260, fz + P3.z * 260);
+      hemi.intensity = lerp(0.95, 1.9 + gris * 1.5 - temps3.pluie * 0.5, jour) + lueur * 1.2; hemi.color.lerpColors(CJ.hemN, CJ.hemJ, jour).lerp(CJ.hemA, aube * 0.6 * (1 - gris)); hemi.groundColor.set(0xa39678).multiplyScalar(lerp(0.4, 1.5, jour));
+      scene.fog.color.copy(bas); const voile = Math.max(temps3.pluie * 0.45, temps3.neige * 0.75);
+      scene.fog.near = lerp(lerp(120, 40, voile), 4, br); scene.fog.far = lerp(lerp(1500, 460, voile), 95, Math.sqrt(br));
+      etoiles.material.opacity = nuit * nuit * 0.9 * (1 - Math.min(1, gris * 1.2)); etoiles.visible = nuit > 0.05;
+      const lampesA = Math.max(lisse(0.45, 0.85, nuit), br * 0.5); matHalo.opacity = lampesA * 0.85; halos.visible = lampesA > 0.02;
+      matLampe.color.set(0xb9bfbd).lerp(C.set(0xffd08a).multiplyScalar(2.2), lampesA);
     }
-    const V_JOUR = new T.Color(0x57788a), V_CLAIR = new T.Color(0x9fc3cf), V_NUIT = new T.Color(0x121d2e), V_ALLUME = new T.Color(0xffcf7a);
     let vitresA = -1;
     const NUIT = new Set(['Hôpital', 'Usine Delmas', 'Port']); // lieux ouverts la nuit
     function fenetres(h, force) {
@@ -586,10 +610,10 @@ repete(new T.CylinderGeometry(0.33, 0.33, 0.24, 10).rotateZ(Math.PI / 2), new T.
         const v = vitres[i], r = hash(i * 13 + 5), s = v.site; let on;
         if (s.type === 'maison') on = s.charge > 0 && (h > 17 && h < 21.6 + r * 2.2 ? r < 0.75 : h < 9 && h > 5.6 + r ? r < 0.5 : false);
         else on = v.tjs || (NUIT.has(s.nom) ? r < 0.6 : s.nom === 'Commerces' && h > 17 && h < 23.9 ? true : h > 6.5 && h < 19.5 ? r < 0.7 : r < 0.08);
-        C.copy(r < 0.25 ? V_CLAIR : V_JOUR).lerp(V_NUIT, nuit); if (on) C.lerp(V_ALLUME, Math.max(nuit, 0.12, temps3.couvert * 0.4));
+        C.setRGB(on ? 1 : 0, r, v.w > 1.75 ? 1 : 0);
         meshVitres.setColorAt(i, C);
       }
-      meshVitres.instanceColor.needsUpdate = true;
+      meshVitres.fini();
     }
 
     // ================= Habitants =================
@@ -642,7 +666,8 @@ repete(new T.CylinderGeometry(0.33, 0.33, 0.24, 10).rotateZ(Math.PI / 2), new T.
       const p = a.p, age = E.ageOf(S, p), lot = versLot(p.home), dest = destination(p);
       a.age = age; a.taille = age >= 17 ? 0.94 + a.o2 * 0.1 : 0.42 + 0.52 * Math.pow(age / 17, 0.75);
       a.vit = (age < 10 ? 1.2 : age > 70 ? 1.05 : 1.38) * (0.92 + a.o3 * 0.16);
-      a.haut = opts.couleur(p.cls); a.poil = age > 62 ? 0xd5d3cd : age > 50 && a.o < 0.5 ? 0x8d8a85 : a.cheveux;
+      // La teinte du haut dit la classe sociale, avec des nuances
+      a.haut = new T.Color(opts.couleur(p.cls)).offsetHSL((a.o - 0.5) * 0.03, -0.14 - a.o2 * 0.16, (a.o3 - 0.45) * 0.2).getHex(); a.poil = age > 62 ? 0xd5d3cd : age > 50 && a.o < 0.5 ? 0x8d8a85 : a.cheveux;
       a.lot = lot; a.nuit = deNuit(a); a.dest = a.nuit ? lieux[p.job] : dest; a.parc = p.statut === 'retraité' && hash(p.id * 5 + 2) < 0.5;
       a.fragile = age > 66 || p.health < 0.45; // supporte mal le froid et la chaleur
       a.tolerance = clamp(0.1 + 0.35 * p.ouv + 0.25 * p.extra - 0.25 * p.nevr - (a.fragile ? 0.12 : 0), 0.02, 0.6);
@@ -831,10 +856,10 @@ repete(new T.CylinderGeometry(0.33, 0.33, 0.24, 10).rotateZ(Math.PI / 2), new T.
     // Corps en formes simples, un maillage répété par partie du corps
     const MAXP = 1600, corps = {};
     const cyl = (r0, r1, h, y, n = 7) => new T.CylinderGeometry(r0, r1, h, n).translate(0, y, 0);
-    const pieces = { torse: cyl(0.25, 0.19, 0.62, 0.31, 8).scale(1, 1, 0.66), bassin: cyl(0.19, 0.17, 0.2, 0, 8).scale(1, 1, 0.75), jambe: cyl(0.095, 0.065, 0.82, -0.41, 6), bras: cyl(0.06, 0.048, 0.56, -0.28, 6), main: new T.SphereGeometry(0.06, 6, 4).translate(0, -0.6, 0), tete: new T.SphereGeometry(0.165, 10, 8).scale(1, 1.12, 1), cheveux: new T.SphereGeometry(0.185, 10, 6, 0, 6.2832, 0, 1.75).rotateX(-0.42), long: new T.SphereGeometry(0.17, 8, 6).scale(1, 1.5, 0.55), pied: new T.BoxGeometry(0.12, 0.09, 0.26).translate(0, -0.82, 0.05), sac: new T.BoxGeometry(0.12, 0.34, 0.28).translate(0, -0.8, 0), manteau: cyl(0.2, 0.25, 0.5, -0.24, 8).scale(1, 1, 0.8), parapluie: new T.ConeGeometry(0.62, 0.26, 8).translate(0, 0.62, 0), manche: cyl(0.015, 0.015, 0.95, 0.12, 4) };
+    const pieces = R.corps, matCorps = R.matiere(new T.MeshLambertMaterial({ vertexColors: true }), { absolu: true });
     for (const [n, g] of Object.entries(pieces)) {
-      const m = new T.InstancedMesh(g, new T.MeshLambertMaterial(), MAXP); m.instanceColor = new T.InstancedBufferAttribute(new Float32Array(MAXP * 3), 3);
-      m.instanceMatrix.setUsage(T.DynamicDrawUsage); m.instanceColor.setUsage(T.DynamicDrawUsage); m.frustumCulled = false; m.count = 0; m.castShadow = n !== 'main' && n !== 'pied' && n !== 'sac' && n !== 'manche'; scene.add(m); corps[n] = m;
+      const m = new T.InstancedMesh(g, matCorps, MAXP); m.instanceColor = new T.InstancedBufferAttribute(new Float32Array(MAXP * 3), 3);
+      m.instanceMatrix.setUsage(T.DynamicDrawUsage); m.instanceColor.setUsage(T.DynamicDrawUsage); m.frustumCulled = false; m.count = 0; m.castShadow = !['main', 'pied', 'sac', 'manche', 'visage'].includes(n); m.receiveShadow = true; scene.add(m); corps[n] = m;
     }
     function piece(n, X, Y, Z, c, s, k, px, py, pz, a, couleur) { // position, cap, échelle, pivot, rotation avant-arrière
       const m = corps[n], i = m.count++; if (i >= MAXP) { m.count = MAXP; return; }
@@ -882,13 +907,15 @@ repete(new T.CylinderGeometry(0.33, 0.33, 0.24, 10).rotateZ(Math.PI / 2), new T.
       piece('jambe', X, Y, Z, c, s, k, 0.095, 0.86, 0, pas, a.pantalon); piece('jambe', X, Y, Z, c, s, k, -0.095, 0.86, 0, -pas, a.pantalon);
       const kt = a.age < 13 ? k * 1.22 : k, ht = 1.7 * k / kt - (kt > k ? 0.02 : 0), av = Math.sin(vo) * 0.75;
       piece('tete', X, Y, Z, c, s, kt, 0, ht, av, 0, a.peau); piece('cheveux', X, Y, Z, c, s, kt, 0, ht + 0.015, av - 0.012, 0, poil);
+      if (dist < 45) piece('visage', X, Y, Z, c, s, kt, 0, ht, av, 0, 0xffffff);
       if (pp) { const q = TOILES[Math.floor(a.o * 6)]; piece('parapluie', X, Y, Z, c, s, k * 1.08, 0.12, 1.42, 0.12, 0.08, q); if (dist < 60) piece('manche', X, Y, Z, c, s, k * 1.08, 0.12, 1.42, 0.12, 0.08, 0x3c3f45); }
       if (a.p.sex === 'F' && a.o2 < 0.8 && !capuche) piece('long', X, Y, Z, c, s, kt, 0, ht - 0.1, av - 0.12, 0, a.poil);
       if (dist < 110) {
         piece('pied', X, Y, Z, c, s, k, 0.095, 0.86, 0, pas, 0x2a2523); piece('pied', X, Y, Z, c, s, k, -0.095, 0.86, 0, -pas, 0x2a2523);
         const bd = pp ? -1.9 : -pas * 0.8, tb = chaud ? a.peau : haut;
-        piece('bras', X, Y, Z, c, s, k, 0.28, 1.47, 0, bd, tb); piece('bras', X, Y, Z, c, s, k, -0.28, 1.47, 0, pas * 0.8, tb);
-        piece('main', X, Y, Z, c, s, k, 0.28, 1.47, 0, bd, a.peau); piece('main', X, Y, Z, c, s, k, -0.28, 1.47, 0, pas * 0.8, a.peau);
+        piece('bras', X, Y, Z, c, s, k, 0.208, 1.42, 0, bd, tb); piece('bras', X, Y, Z, c, s, k, -0.208, 1.42, 0, pas * 0.8, tb);
+        piece('main', X, Y, Z, c, s, k, 0.208, 1.42, 0, bd, a.peau); piece('main', X, Y, Z, c, s, k, -0.208, 1.42, 0, pas * 0.8, a.peau);
+        if (chaud) { piece('courte', X, Y, Z, c, s, k, 0.208, 1.42, 0, bd, haut); piece('courte', X, Y, Z, c, s, k, -0.208, 1.42, 0, pas * 0.8, haut); }
         if (a.seg.sac && a.etat === 'marche') piece('sac', X, Y, Z, c, s, k, -0.3, 1.47, 0, pas * 0.4, a.o < 0.5 ? 0xf2efe6 : 0x4c8a5b);
       }
     }
@@ -1034,13 +1061,13 @@ repete(new T.CylinderGeometry(0.33, 0.33, 0.24, 10).rotateZ(Math.PI / 2), new T.
     let bas = 0, qualite = 0, lent = 0, images = 0;
     function taille() {
       W = canvas.clientWidth || 1; H = canvas.clientHeight || 1;
-      rendu.setPixelRatio(Math.min(devicePixelRatio || 1, [mobile ? 1.75 : 2, 1.25, 1, 0.75][qualite])); rendu.setSize(W, H, false);
+      rendu.setPixelRatio(Math.min(devicePixelRatio || 1, [mobile ? 1.75 : 2, mobile ? 1.4 : 1.5, 1.15, 1, 0.75][qualite])); rendu.setSize(W, H, false);
       cam.aspect = W / H; cam.fov = W < H ? 68 : 56; cam.setViewOffset(W, H, 0, bas / 2, W, H);
     }
     function surveiller(dt) {
       if (dt > 0.5) return; images++; lent += dt;
       if (images < 90) return; const moy = lent / images; images = 0; lent = 0;
-      if (moy > 1 / 27 && qualite < 3) { qualite++; if (qualite >= 2) { soleil.castShadow = false; } taille(); }
+      if (moy > 1 / 27 && qualite < 4) { qualite++; for (const m of details) m.retire = qualite >= 2; if (qualite >= 3) soleil.castShadow = false; taille(); }
     }
 
     // ================= Boucle =================
@@ -1061,7 +1088,7 @@ repete(new T.CylinderGeometry(0.33, 0.33, 0.24, 10).rotateZ(Math.PI / 2), new T.
       lumiere(h, suivi != null ? orbite.f : { x: cam.position.x + d.x / l * av, z: cam.position.z + d.z / l * av }); fenetres(h);
       circulation(dt); ambiance(); saison(dateScene);
       ciel.position.copy(cam.position); etoiles.position.copy(cam.position);
-      for (let i = 0; i < bouffees.count; i++) { const f = fumees[Math.floor(i / 6)], u = (temps * 0.05 + (i % 6) / 6 + (i >= 6 ? 0.08 : 0)) % 1, r = (1 + u * 4) * Math.min(1, (1 - u) * 3); poseM(bouffees, i, f[0] - u * 16, f[1] + u * 15, f[2] + u * 5, i, r, r, r); }
+      for (let i = 0; i < bouffees.count; i++) { const f = fumees[Math.floor(i / 6)], u = (temps * 0.05 + (i % 6) / 6 + (i >= 6 ? 0.08 : 0)) % 1, r = (1 + u * 4) * Math.min(1, (1 - u) * 3); poseM(bouffees, i, f[0] - u * 16, f[1] + u * 15, f[2] + u * 5, Math.atan2(cam.position.x - f[0], cam.position.z - f[2]), r, r, r); }
       bouffees.instanceMatrix.needsUpdate = true;
       const a = choisi != null ? agents.get(choisi) : null, vis = !!a && a.vu; anneau.visible = fleche.visible = vis;
       if (vis) { const k = clamp(cam.position.distanceTo(P3.set(a.rx, 1, a.rz)) / 22, 1, 7), g = clamp(k * 22 / 70, 1, 2); anneau.position.set(a.rx, 0.24, a.rz); anneau.scale.setScalar(Math.min(k, 3)); const y = 0.15 + 2.05 * a.taille * g + 0.25 * k + Math.sin(temps * 3) * 0.06 * k; fleche.position.set(a.rx, y, a.rz); fleche.scale.setScalar(k); fleche.rotation.y = temps; }
@@ -1072,9 +1099,12 @@ repete(new T.CylinderGeometry(0.33, 0.33, 0.24, 10).rotateZ(Math.PI / 2), new T.
         poserEtiq(e.d, e.l.cx, e.y, e.l.cz, bas ? 150 : 420);
       }
       if (a) { if (nom.textContent !== E.nameOf(a.p)) nom.textContent = E.nameOf(a.p); if (vis) poserEtiq(nom, a.rx, fleche.position.y + 0.35 * fleche.scale.x, a.rz, 900); else poserEtiq(nom, a.but.cx, a.but.h + 2.5, a.but.cz, 900); } else nom.hidden = true;
+      trier(); u3.uDegage.value = suivi != null ? Math.min(12, cam.position.distanceTo(orbite.f) + 0.6) : 1; // le feuillage s'efface devant la personne suivie
+      if (mobile && nImage++ % 2) rendu.shadowMap.needsUpdate = true; // sur téléphone, les ombres sont recalculées une image sur deux
       rendu.render(scene, cam);
       if (!occupe) surveiller(brut);
     }
+    let nImage = 1; if (mobile) { rendu.shadowMap.autoUpdate = false; rendu.shadowMap.needsUpdate = true; }
     let dernierMaj = -1, jourVu = -1;
     function caler() {
       if (hor.synchro) { const j = Math.max(0, (Date.now() - def.startedAt) / 3600000 * def.ratio); jourN = Math.floor(j); t = (j - jourN) * hor.L; }
