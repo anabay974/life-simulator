@@ -9,8 +9,10 @@
     const modeles = new Map(), M = new T.Matrix4(), N = new T.Matrix4(), Q = new T.Quaternion(), P = new T.Vector3(), UN = new T.Vector3(1, 1, 1);
     let index = null, gestes = null, etat = 'attente', enCours = 0;
     const lire = f => fetch(DOSSIER + f).then(r => { if (!r.ok) throw new Error(f); return r; });
+    // Maillages et mouvements sont rangés en texte (base 64) : certains hébergeurs ne servent pas les fichiers binaires
+    const octets = f => lire(f + '.txt').then(r => r.text()).then(t => { const b = atob(t), o = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) o[i] = b.charCodeAt(i); return o.buffer; });
     const image = f => lire(f).then(r => r.blob()).then(b => createImageBitmap(b, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }));
-    const pret = Promise.all([lire('modeles.json').then(r => r.json()), lire('mouvements.bin').then(r => r.arrayBuffer())])
+    const pret = Promise.all([lire('modeles.json').then(r => r.json()), octets('mouvements')])
       .then(([j, b]) => { index = j; gestes = new Int16Array(b); etat = 'pret'; }).catch(() => { etat = 'absent'; });
 
     function texture(img, couleur) {
@@ -92,7 +94,7 @@
     async function charger(id) {
       const d = index.modeles[id], e = modeles.get(id); enCours++;
       try {
-        const [b, img] = await Promise.all([lire(id + '.bin').then(r => r.arrayBuffer()), image(id + '.webp')]);
+        const [b, img] = await Promise.all([octets(id), image(id + '.webp')]);
         const n = d.n; let o = 0; const prend = (C, l) => { const a = new C(b, o, l); o += a.byteLength; return a; };
         const pos = new T.BufferAttribute(prend(Int16Array, n * 4), 4, true), nor = new T.InterleavedBuffer(prend(Int8Array, n * 4), 4), uv = new T.BufferAttribute(prend(Uint16Array, n * 2), 2, true), ix = new T.BufferAttribute(prend(Uint8Array, n * 4), 4), px = new T.BufferAttribute(prend(Uint8Array, n * 4), 4, true);
         e.d = d; e.clips = index.mouvements[d.sexe]; e.os = squelette(d); e.tex = texture(img, true); e.clair = new T.Vector2(1 / (d.lh || 1), 1 / (d.lp || 1));
