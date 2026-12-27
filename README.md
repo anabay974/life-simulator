@@ -23,6 +23,7 @@ Aucune installation : ouvrir `index.html` dans un navigateur (ou servir le dossi
 - **Timelines immuables** : une timeline est définie par une ville de départ, une population, une vitesse (ex. 1 h réelle = 10 jours), un destin tiré au hasard et une heure de départ. Pas de pause, pas de retour en arrière. Le passé reste fixe : à la réouverture, la même histoire est rejouée jusqu'au jour courant.
 - **Modifier une personnalité** : choisir un habitant (plan, recherche ou 3D), puis « Modifier la personnalité » dans sa fiche. Cinq traits se règlent de 0 à 100 : ouverture, conscienciosité, extraversion, anxiété, ambition. Le changement prend effet le jour où il est fait et pèse sur les décisions suivantes ; le passé ne change pas. Il est enregistré avec la timeline, donc rejoué au même jour si l'histoire est recalculée, et noté dans la biographie et la chronique. « Même ville, autre destin » repart de la ville d'origine, sans ces modifications.
 - **Comparaison** : « Même ville, autre destin » relance la même population de départ avec un autre tirage, pour mesurer la part du hasard. Courbes superposées (population, chômage, Gini, bien-être, valeurs, mobilité sociale…).
+- **Une même personne dans deux sociétés** : pour deux timelines de même ville et de même population (ou une timeline et une autre histoire tirée au hasard), la page rejoue les deux histoires, suit un habitant présent à la fondation et compare ses deux vies. Elle mesure ensuite l'effet des événements marquants : elle repart de l'état de la ville juste avant et juste après chacun, rejoue la suite jusqu'à 40 fois avec d'autres hasards, et n'annonce un effet que s'il est net (Mann et Whitney, seuil de 3,5 écarts-types). Rien n'est joué au-delà du jour comparé.
 
 ## Fichiers
 
@@ -31,6 +32,7 @@ Aucune installation : ouvrir `index.html` dans un navigateur (ou servir le dossi
 - `CALIBRATION.md` : tableau réel vs simulé pour chaque indicateur, avec ses sources.
 - `meteo.js` : temps de chaque jour (climat de Nantes), partagé par le moteur et la vue 3D.
 - `engine.js` : moteur de simulation, utilisable aussi sous Node.
+- `comparer.js` : comparaison d'une même personne dans deux sociétés et mesure des causes (page, Web Worker ou Node). Lit le moteur sans le modifier.
 - `rendu3d.js` : matières, lumière du ciel, nuages, mer, collines, arbres, brins d'herbe et voitures de la vue 3D.
 - `matieres/` : photos de vraies matières (enduit, brique, tuile, herbe, bitume…), domaine public (CC0), de [ambientCG](https://ambientcg.com) et [Poly Haven](https://polyhaven.com) ; détail dans `matieres/SOURCES.md`.
 - `personnages3d.js` : chargement et animation des habitants de la vue 3D.

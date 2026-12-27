@@ -72,6 +72,14 @@ td .row{display:flex;gap:6px;flex-wrap:wrap}
 .p-l input{display:block;margin:0;padding:0;border:0;background:none;min-height:36px;accent-color:var(--mag);touch-action:pan-y}
 .p-b{display:flex;justify-content:space-between;gap:12px;font-size:13px}.p-b span:last-child{text-align:right}
 .p-act{display:flex;gap:8px;position:sticky;bottom:0;background:var(--panel);padding:8px 0}.p-act button{flex:1}#v3 .p-act button:not(.go){border-color:var(--line)}.perso .catch{margin:0}
+/* Une même personne dans deux sociétés */
+.d-vies{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:20px 32px;margin:14px 0 22px}.d-vies p{margin:4px 0 0}
+#deux{--d0:light-dark(#d6127e,#ff5cae);--d1:light-dark(#1d7f96,#4fc0d8)}#deux h3{margin-top:28px}#deux .dot{flex:none}
+#deux td:not(:first-child),#deux th:not(:first-child){font-variant-numeric:tabular-nums}
+.d-etat{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;margin-top:14px}.d-etat .bar{flex:1 1 160px;margin:0}
+.d-evts{list-style:none;padding:0;margin:8px 0 0}.d-evts>li{display:grid;grid-template-columns:30px minmax(0,1fr);gap:12px;padding:14px 0;border-bottom:1px solid var(--line)}.d-evts p{margin:2px 0 0;max-width:75ch}
+.d-n{width:28px;height:28px;border-radius:50%;color:var(--bg);font-weight:800;font-size:14px;display:grid;place-content:center}
+.d-eff{font-weight:600}.d-concl{padding-left:20px;max-width:75ch}.d-concl li{margin-bottom:8px}#deux details{margin-top:14px}#deux summary{cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center}#deux summary::before{content:"▸";margin-right:8px}#deux details[open] summary::before{content:"▾"}
 /* Vue 3D, en plein écran par-dessus la page */
 #v3{position:fixed;inset:0;z-index:50;background:#9cc4d6;overflow:hidden;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 #v3[hidden],#v3 [hidden]{display:none!important}
@@ -161,6 +169,21 @@ td .row{display:flex;gap:6px;flex-wrap:wrap}
   </div>
 </section>
 
+<section id="deux">
+  <div class="wrap">
+    <h2>Une même personne dans deux sociétés</h2>
+    <p class="note" style="max-width:75ch">Deux sociétés parties de la même ville ont exactement les mêmes habitants au départ. Choisissez-en un : la page compare ses deux vies, puis mesure ce qui les a fait diverger. Seuls les habitants présents à la fondation existent dans les deux sociétés.</p>
+    <form class="form" id="dForm">
+      <div><label for="dA">Première société</label><select id="dA"></select></div>
+      <div><label for="dB">Seconde société</label><select id="dB"></select></div>
+      <div><label for="dP">Personne</label><select id="dP"></select></div>
+      <div><button type="submit" class="go" id="dGo">Comparer</button></div>
+    </form>
+    <div id="dEtat" role="status"></div>
+    <div id="dRes"></div>
+  </div>
+</section>
+
 <section>
   <div class="wrap">
     <h2>Démarrer une timeline</h2>
@@ -204,6 +227,7 @@ td .row{display:flex;gap:6px;flex-wrap:wrap}
       <p><b>Ce que ces études ne prouvent pas.</b> Les liens entre sport, vélo, sorties et longévité sont observés, pas démontrés : une partie peut venir d'autres différences entre les personnes. Plusieurs poids restent des hypothèses, listées dans la calibration.</p>
       <p><b>Migrations.</b> Avec 1,6 enfant par femme, une ville fermée s'éteint en quatre à cinq siècles. Les habitants peuvent donc partir (études, emploi, retraite, envie de changer), au rythme mesuré par l'INSEE à chaque âge, et leur ménage les suit. D'autres ménages choisissent de venir selon l'emploi, l'ambiance et les logements libres, et d'anciens habitants reviennent. Une ville qui se vide attire davantage par habitant, si bien qu'elle se repeuple, comme les villes d'Europe après la peste noire, en un à deux siècles (Jedwab, Johnson et Koyama). Même déserte, elle peut renaître. La taille habituelle de la ville, celle de sa fondation, est une hypothèse.</p>
       <p><b>Une société qui se fait elle-même.</b> Seuls viennent de l'extérieur les nouveaux arrivants, les récessions nationales (4 en 75 ans) et les épidémies (3 en 75 ans). Une récession frappe d'abord les entreprises qui vendent hors de la ville ; commerces et services dépendent, eux, des dépenses des habitants. Pour l'instant cette contagion reste presque nulle dans le modèle, alors qu'on attend 1,6 emploi local perdu par emploi industriel perdu (Moretti 2010) : les chômeurs retrouvent souvent un poste dans le commerce local et gardent une partie de leurs revenus. Tous les 5 ans, les habitants votent pour ou contre plus de bourses d'études, ce qui change l'accès aux études des générations suivantes.</p>
+      <p><b>Mesure des causes.</b> Dans « Une même personne dans deux sociétés », l'effet d'un événement se mesure en repartant de l'état de la ville juste avant, puis juste après, et en rejouant la suite jusqu'à 40 fois de chaque côté avec d'autres hasards. Un effet n'est annoncé que s'il dépasse nettement ce que le hasard produirait seul (test de Mann et Whitney, seuil de 3,5 écarts-types). C'est une cause à l'intérieur de ce modèle, pas une preuve sur la vraie vie. Rien n'est joué au-delà du jour comparé.</p>
       <p><b>Calibrage.</b> Les probabilités ne sont plus fixées à la main : elles partent de statistiques publiques et d'études (INSEE, DEPP, Céreq, INED, méta-analyses en psychologie). Un script fait tourner des villes de test et ajuste les paramètres internes jusqu'à retrouver l'espérance de vie, la fécondité par âge, la vie en couple et les divorces observés en France.</p>
       <p><b>Mortalité.</b> Loi de Gompertz calée sur l'espérance de vie 2023 (80,0 ans pour les hommes, 85,7 pour les femmes), écart cadres-ouvriers de 5 et 3 ans, risque accru par l'isolement (Holt-Lunstad 2010) et modulé par la personnalité (Roberts 2007).</p>
       <p><b>Études et emploi.</b> Accès au supérieur selon l'origine sociale (39 % en milieu populaire, 55 % de bac+5 chez les enfants de cadres), chômage et salaires selon le diplôme (INSEE 2023), un quart des emplois trouvés par relations.</p>
@@ -256,6 +280,7 @@ td .row{display:flex;gap:6px;flex-wrap:wrap}
 <script src="calibration.js"></script>
 <script src="meteo.js"></script>
 <script src="engine.js"></script>
+<script src="comparer.js"></script>
 <script src="rendu3d.js"></script>
 <script src="personnages3d.js"></script>
 <script src="foule3d.js"></script>
@@ -670,6 +695,7 @@ function ficheHtml(S, p) {
   const kids = p.children.map(id => personLink(S, id)).join(', ');
   const ties = E.tieList(S, p).filter(q => q.id !== p.partner && !p.children.includes(q.id) && !p.parents.includes(q.id)).sort((a, b) => p.ties[b.id] - p.ties[a.id]);
   return '<h3><span class="dot" style="background:' + clsColor(p.cls) + '"></span>' + esc(E.nameOf(p)) + (p.alive || p.parti ? '' : ' †') + '</h3>' +
+    (p.id <= S.n0 ? '<button class="p-mod" data-deux="' + p.id + '" style="margin-top:10px">Comparer sa vie dans une autre société</button>' : '') +
     '<dl class="kv"><dt>Âge</dt><dd>' + age + ' ans · ' + (p.sex === 'F' ? 'femme' : 'homme') + (p.alive ? '' : p.parti ? ' · a quitté la ville le ' + esc(gameDate(p.parti)) : ' · décès : ' + esc(p.cause)) + '</dd>' +
     (p.arrive ? '<dt>Installation</dt><dd>' + esc(gameDate(p.arrive)) + (p.etranger ? ', venu·e de l\'étranger' : ', venu·e d\'ailleurs en France') + '</dd>' : '') +
     '<dt>Classe</dt><dd>' + E.CLASSES[p.cls] + (p.cls !== p.clsOrig ? ' (origine ' + E.CLASSES[p.clsOrig] + ')' : '') + '</dd>' +
@@ -782,6 +808,7 @@ function lineChart(svg, series, fmt, labels) {
       g += '<text x="' + (X(lx) + 6) + '" y="' + y + '" style="fill:' + s.c + ';font-weight:600">' + esc(s.name.length > 16 ? s.name.slice(0, 15) + '…' : s.name) + '</text>';
     }
   }
+  for (const s of series) for (const m of s.marques || []) g += '<circle cx="' + X(m.x) + '" cy="' + Yf(m.y) + '" r="9" fill="' + s.c + '"/><text x="' + X(m.x) + '" y="' + (Yf(m.y) + 4) + '" text-anchor="middle" style="fill:var(--bg);font-weight:800">' + m.n + '</text>';
   svg.innerHTML = g;
 }
 function renderCmp() {
@@ -790,11 +817,197 @@ function renderCmp() {
   lineChart(svg, series, METRICS[k].f, true);
 }
 $('metric').addEventListener('change', () => { renderCmp(); save(); });
-const chartRO = new ResizeObserver(() => { const s = sims.get(cur); if (s) renderStats(s); renderCmp(); });
+const chartRO = new ResizeObserver(() => { const s = sims.get(cur); if (s) renderStats(s); renderCmp(); courbeDeux(); });
 chartRO.observe($('cmp'));
+
+// ---------- Une même personne dans deux sociétés ----------
+// Le calcul est dans comparer.js ; ici : choix des sociétés, affichage des deux vies et des causes.
+const C = window.Comparer, DEUX = ['var(--d0)', 'var(--d1)'], AUTRE = 'autre';
+let duo = null, calculs = [], fondateurs = { cle: '', liste: [] };
+const jumelles = d => [...sims.values()].filter(s => s.def !== d && s.def.seed === d.seed && s.def.pop === d.pop);
+const nf = (x, n) => x.toLocaleString('fr-FR', { maximumFractionDigits: n || 0 });
+const ansT = v => nf(v) + (Math.round(v) > 1 ? ' ans' : ' an');
+const D_FMT = { vie: v => nf(v * 100) + ' %', annees: ansT, couple: ansT, enfants: v => nf(v, 1), revenu: v => nf(v) + ' €', patrimoine: v => nf(v) + ' €', bienetre: v => nf(v) + ' / 100' };
+const D_NOM = { vie: 'chances d\'être en vie', annees: 'années vécues en ville', couple: 'années en couple', enfants: 'enfants', revenu: 'revenu moyen', patrimoine: 'patrimoine', bienetre: 'bien-être' };
+// Écart à partir duquel deux vies sont dites différentes sur ce point
+const D_NET = { annees: 5, couple: 4, enfants: 1, revenu: 200, patrimoine: 15000, bienetre: 4 };
+
+function choixDeux(garde) {
+  const a = $('dA'), b = $('dB'), va = garde?.a ?? a.value, vb = garde?.b ?? b.value, opt = (v, t, s) => '<option value="' + esc(v) + '"' + (s ? ' selected' : '') + '>' + esc(t) + '</option>';
+  const l = [...sims.values()]; if (!l.length) return;
+  const A = sims.get(va) || l.find(s => jumelles(s.def).length) || sims.get(cur) || l[0];
+  const h = l.map(s => opt(s.def.id, s.def.name, s === A)).join(''); if (a.dataset.h !== h) { a.innerHTML = h; a.dataset.h = h; }
+  const J = jumelles(A.def), vb2 = J.some(s => s.def.id === vb) || vb === AUTRE ? vb : J.length ? J[0].def.id : AUTRE;
+  const k = J.map(s => opt(s.def.id, s.def.name, s.def.id === vb2)).join('') + opt(AUTRE, 'Une autre histoire possible, tirée au hasard', vb2 === AUTRE);
+  if (b.dataset.h !== k) { b.innerHTML = k; b.dataset.h = k; }
+  personnesDeux(garde?.p);
+}
+function personnesDeux(voulu) {
+  const A = sims.get($('dA').value), e = $('dP'), v = voulu != null ? String(voulu) : e.value; if (!A) return;
+  const cle = A.def.seed + ':' + A.def.pop;
+  if (fondateurs.cle !== cle) { const S = E.create({ seed: A.def.seed, pop: A.def.pop, fate: 1, id: 'fondation' }); fondateurs = { cle, liste: S.people.map(p => ({ id: p.id, t: E.nameOf(p) + ', ' + Math.floor(E.ageOf(S, p)) + ' ans au départ' })).sort((x, y) => x.t.localeCompare(y.t, 'fr')) }; }
+  const opt = p => '<option value="' + p.id + '">' + esc(p.t) + '</option>', haut = duo && duo.cle === cle && duo.defs[0].id === A.def.id ? duo.top : [];
+  const h = '<option value="">La vie la plus différente</option>' + (haut.length ? '<optgroup label="Vies les plus différentes">' + haut.map(id => opt(fondateurs.liste.find(p => p.id === id))).join('') + '</optgroup>' : '') + '<optgroup label="Tous les fondateurs">' + fondateurs.liste.map(opt).join('') + '</optgroup>';
+  if (e.dataset.h !== h) { e.innerHTML = h; e.dataset.h = h; }
+  e.value = fondateurs.liste.some(p => String(p.id) === v) ? v : '';
+}
+// Lance un calcul dans un Web Worker ; si l'appareil le refuse, le fait par petites tranches dans la page
+function calculer(o, recu) {
+  let w = null, stop = false, vu = false;
+  const c = { arreter() { stop = true; if (w) w.terminate(); c.finir(); } };
+  c.fin = new Promise((ok, ko) => {
+    c.finir = ok;
+    const ici = () => { const g = C.tache(o, m => { if (!stop) recu(m); }); (function tranche() { if (stop) return; const t = performance.now(); try { while (performance.now() - t < 20) if (g.next().done) { ok(); return; } } catch (e) { ko(e); return; } setTimeout(tranche, 0); })(); };
+    try {
+      w = new Worker('comparer.js');
+      w.onmessage = e => { vu = true; if (stop) return; if (e.data.fini) { w.terminate(); ok(); } else if (e.data.erreur) { w.terminate(); ko(new Error(e.data.erreur)); } else recu(e.data); };
+      w.onerror = e => { e.preventDefault?.(); w.terminate(); w = null; if (vu) ko(new Error('calcul interrompu')); else if (!stop) ici(); };
+      w.postMessage(o);
+    } catch { w = null; ici(); }
+  });
+  calculs.push(c); return c;
+}
+function arreterDeux() { for (const c of calculs) c.arreter(); calculs = []; }
+const etatDeux = (t, part, bouton) => { $('dEtat').innerHTML = t ? '<div class="d-etat"><span>' + esc(t) + '</span>' + (part != null ? '<div class="bar"><i id="dBar" style="width:' + Math.round(part * 100) + '%"></i></div>' : '') + (bouton || '') + '</div>' : ''; };
+async function comparerDeux() {
+  arreterDeux(); const A = sims.get($('dA').value), vb = $('dB').value, B = sims.get(vb); if (!A) return;
+  const now = Date.now(), defA = A.def, jour = Math.min(targetDay(defA, now), B ? targetDay(B.def, now) : Infinity);
+  if (jour < 365) { duo = null; $('dRes').innerHTML = ''; etatDeux('Ces sociétés ont vécu moins d\'un an ensemble : il est trop tôt pour comparer. Revenez un peu plus tard.'); return; }
+  const fate = crypto.getRandomValues(new Uint32Array(1))[0] >>> 0;
+  const defB = B ? B.def : { id: 'autre-' + fate.toString(36), name: 'Autre histoire', seed: defA.seed, pop: defA.pop, fate, ratio: defA.ratio, startedAt: defA.startedAt };
+  const d = { cle: defA.seed + ':' + defA.pop, defs: [defA, defB].map(x => JSON.parse(JSON.stringify(x))), jour, vies: [], histoires: [], top: [], mesure: null, courbe: duo?.courbe || 'patrimoine' }, av = [0, 0];
+  duo = null; $('dRes').innerHTML = ''; etatDeux('Lecture des deux histoires…', 0);
+  try {
+    await Promise.all([0, 1].map(i => calculer({ quoi: 'rejouer', def: d.defs[i], jour }, m => { if (m.histoire) { d.vies[i] = new Map(m.histoire.vies.map(v => [v.id, v])); d.histoires[i] = m.histoire.histoire; } else { av[i] = m.avance; const b = $('dBar'); if (b) b.style.width = Math.round(50 * (av[0] + av[1])) + '%'; } }).fin));
+  } catch (e) { console.error(e); etatDeux('Le calcul n\'a pas abouti. Réessayez.'); return; }
+  if (!d.vies[0] || !d.vies[1]) return; // arrêté par une autre demande
+  // Propose d'abord les vies les plus différentes, parmi les personnes restées assez longtemps en ville des deux côtés
+  const long = Math.min(15, jour / 365 * 0.6), paires = [...d.vies[0].values()].map(v => [v, d.vies[1].get(v.id)]), longues = paires.filter(x => Math.min(x[0].fin.annees, x[1].fin.annees) >= long);
+  d.top = (longues.length ? longues : paires).sort((x, y) => C.distance(...y) - C.distance(...x)).slice(0, 8).map(x => x[0].id);
+  duo = d; etatDeux(''); personnesDeux(); montrerDeux(+$('dP').value || d.top[0]);
+}
+function montrerDeux(id) {
+  arreterDeux(); const d = duo; d.id = id; $('dP').value = id; d.mesure = null; etatDeux('');
+  const [a, b] = d.v = [0, 1].map(i => d.vies[i].get(id));
+  d.fin = Math.max(a.jour, b.jour); d.moments = C.aMesurer(a, b, 3);
+  for (const m of d.moments) m.evts = d.v[m.s].evts.filter(e => e.m === m.m && e.origine).sort((x, y) => y.poids - x.poids);
+  dessinerDeux();
+}
+const pointD = i => '<span class="dot" style="background:' + DEUX[i] + '"></span>', nomD = i => esc(duo.defs[i].name) + (duo.defs[0].name === duo.defs[1].name ? ' (' + (i + 1) + ')' : '');
+const ageA = (v, d) => { const n = Math.floor(v.age + d / 365); return n + (n > 1 ? ' ans' : ' an'); };
+const phrase = t => t.replace(/(\d{4,}) €/g, (_, n) => nf(+n) + ' €');
+function vieHtml(i) {
+  const v = duo.v[i], f = v.fin, fille = v.sexe === 'F';
+  const sort = v.mort ? 'Meurt à ' + Math.floor(v.ageFin) + ' ans (' + esc(v.cause) + ').' : v.parti ? 'Quitte la ville à ' + Math.floor(v.ageFin) + ' ans ; la suite de sa vie n\'est pas connue.' : 'Vit toujours en ville, à ' + Math.floor(v.ageFin) + ' ans.';
+  const unions = v.evts.filter(e => e.type === 'couple').length + (v.partenaire ? 1 : 0), ruptures = v.evts.filter(e => e.type === 'separation').length;
+  return '<div><b>' + pointD(i) + nomD(i) + '</b><p>' + sort + '</p><p>' + (unions ? unions + ' vie' + (unions > 1 ? 's' : '') + ' de couple' + (ruptures ? ', ' + ruptures + ' séparation' + (ruptures > 1 ? 's' : '') : '') : 'Aucune vie de couple') + ', ' + (f.enfants ? f.enfants + ' enfant' + (f.enfants > 1 ? 's' : '') : 'pas d\'enfant') + '. ' +
+    (v.statutFin === 'enfant' ? 'Encore à l\'école.' : 'Diplôme : ' + E.EDU[v.eduFin] + '. Classe ' + E.CLASSES[v.clsFin] + (v.clsFin !== v.cls ? ', ' + (fille ? 'partie' : 'parti') + ' de la classe ' + E.CLASSES[v.cls] : ', comme au départ') + '.') + '</p></div>';
+}
+// Ce que devient, dans l'autre société, la personne rencontrée ici
+function ailleurs(m) {
+  const e = m.evts[0], o = 1 - m.s, V = duo.v[o];
+  if (e.type === 'couple') {
+    const nom = (/avec (.+?)(?: \(|\.$)/.exec(e.t) || [])[1]; if (!nom) return '';
+    const l = [...duo.vies[o].values()].filter(v => v.nom === nom); if (l.length !== 1) return l.length ? '' : 'Dans ' + nomD(o) + ', cette rencontre était impossible : ' + esc(nom) + ' n\'était pas en ville à la fondation.';
+    if (V.evts.some(x => x.type === 'couple' && x.t.includes('avec ' + nom))) return 'Dans ' + nomD(o) + ', ils se mettent aussi en couple, à une autre date.';
+    const u = l[0].evts.find(x => x.type === 'couple'), avec = u && (/avec (.+?)(?: \(|\.$)/.exec(u.t) || [])[1];
+    return 'Dans ' + nomD(o) + ', ' + esc(nom) + ' existe aussi, mais ' + (avec ? 'se met en couple avec ' + esc(avec) + '.' : 'ils ne forment jamais un couple.');
+  }
+  if (e.type === 'etudes') { const u = V.evts.find(x => x.type === 'etudes'); return u ? 'Dans ' + nomD(o) + ' : « ' + esc(u.t) + ' »' : ''; }
+  return '';
+}
+const effetsDe = m => duo.mesure && C.effets(duo.mesure.series[m.i + 'avant'] || [], duo.mesure.series[m.i + 'apres'] || []);
+function evtHtml(m) {
+  const e = m.evts[0], v = duo.v[m.s], ef = effetsDe(m), w = e.choix;
+  return '<li><span class="d-n" style="background:' + DEUX[m.s] + '">' + (m.i + 1) + '</span><div><b>' + esc(phrase(e.t)) + '</b>' + m.evts.slice(1, 3).map(x => ' ' + esc(phrase(x.t))).join('') +
+    '<p class="note">' + nomD(m.s) + ' · ' + esc(gameDate(e.d)) + ', à ' + ageA(v, e.d) + ' · ' + C.ORIGINES[e.origine] + '</p>' +
+    (w ? '<p>Ce choix avait ' + (w.p < 1 ? 'moins de 1' : w.p) + ' % de chances' + (e.type === 'enfant' || e.type === 'separation' || e.type === 'depart' ? ' ce mois-là' : '') + (w.why.length ? ' ; ' + w.why.map(x => (x[1] > 0 ? 'pour : ' : 'contre : ') + x[0]).map(esc).join(', ') : '') + '.</p>' : '') +
+    (t => t ? '<p>' + t + '</p>' : '')(ailleurs(m)) +
+    (ef ? '<p class="d-eff">' + (ef.length ? 'Effet sur la suite : ' + ef.slice(0, 4).map(x => D_NOM[x.k] + ' ' + D_FMT[x.k](x.apres) + ' au lieu de ' + D_FMT[x.k](x.avant)).join(' ; ') + '.' : 'Pas d\'effet net mesuré : sans lui, la suite aurait sans doute été proche.') + '</p>' : '') + '</div></li>';
+}
+// Pour chaque écart entre les deux vies : les événements mesurés qui vont dans son sens, du plus net au moins net
+function conclusion() {
+  const [a, b] = duo.v, l = [];
+  for (const k in D_NET) {
+    const ec = a.fin[k] - b.fin[k]; if (Math.abs(ec) < D_NET[k]) continue;
+    const c = duo.moments.flatMap(m => (effetsDe(m) || []).filter(x => x.k === k && (m.s ? -1 : 1) * (x.apres - x.avant) * ec > 0).map(x => ({ m, z: Math.abs(x.z) }))).sort((x, y) => y.z - x.z).slice(0, 3);
+    l.push('<li><b>' + C.MESURES[k].l + '</b> (' + D_FMT[k](a.fin[k]) + ' contre ' + D_FMT[k](b.fin[k]) + ') : ' + (c.length ? c.map(x => esc(phrase(x.m.evts[0].t).replace(/\.$/, '').replace(/ \(.*\)/, '')) + ' <span class="note">(n° ' + (x.m.i + 1) + ', ' + nomD(x.m.s) + ')</span>').join(' ; ') + '.' : 'aucun des événements mesurés ne l\'explique nettement. L\'écart vient plutôt de petits hasards accumulés.') + '</li>');
+  }
+  return l.length ? '<ul class="d-concl">' + l.join('') + '</ul><p class="note">Chaque événement cité explique une partie de l\'écart, chiffrée plus bas. Le reste vient de tout ce qui s\'est passé d\'autre dans les deux villes.</p>' : '<p>Au total, les deux vies se ressemblent : aucun écart important à expliquer.</p>';
+}
+// Première différence notable : le premier événement important qui n'arrive pas dans l'autre vie au même moment
+function bifurcation() {
+  const [a, b] = duo.v, cle = e => e.type + '|' + (e.type === 'etudes' || e.type === 'couple' ? e.t : ''), diff = [0, 1].flatMap(s => duo.v[s].evts.filter(e => e.poids >= 2.5 && !duo.v[1 - s].evts.some(z => cle(z) === cle(e) && Math.abs(z.m - e.m) <= 6)).map(e => ({ s, e }))).sort((x, y) => x.e.d - y.e.d)[0];
+  return diff ? '<p style="max-width:75ch"><b>Première différence notable</b>, ' + esc(gameDate(diff.e.d)) + ' (' + ageA(a, diff.e.d) + '), dans ' + nomD(diff.s) + ' : ' + esc(phrase(diff.e.t)) + '</p>' : '';
+}
+function dessinerDeux() {
+  const d = duo, [a, b] = d.v, r = d.mesure, base = r && r.series.base && r.series.base.length >= C.MINI ? r.series.base : null, noms = d.histoires.map(h => h.filter(e => e.d <= d.fin)), ouverts = [...$('dRes').querySelectorAll('details')].map(x => x.open);
+  const compte = (h, re) => h.filter(e => re.test(e.t)).length, modifs = d.defs.map(x => (x.modifs || []).length);
+  const villes = [['Récessions', /^Récession/], ['Épidémies', /^Une épidémie/], ['Canicules', /^Canicule/], ['Hausses des bourses d\'études', /sont augmentées/]];
+  const fil = [0, 1].flatMap(s => d.v[s].evts.map(e => ({ s, e }))).sort((x, y) => x.e.d - y.e.d);
+  $('dRes').innerHTML = '<h3>' + esc(a.nom) + '</h3><p style="max-width:75ch">Au départ, la même personne des deux côtés : ' + Math.floor(a.age) + ' ans, classe ' + E.CLASSES[a.cls] + ', ' + (a.partenaire ? 'en couple avec ' + esc(a.partenaire) + ', ' : '') + 'mêmes proches et même caractère (' + Object.keys(E.REGLABLES).map(k => motTrait(k, pct(a.traits[k]), { sex: a.sexe }) === 'dans la moyenne' ? '' : motTrait(k, pct(a.traits[k]), { sex: a.sexe })).filter(Boolean).join(', ').replace(/^$/, 'dans la moyenne') + ').</p>' +
+    '<div class="d-vies">' + vieHtml(0) + vieHtml(1) + '</div>' + bifurcation() +
+    (modifs[0] || modifs[1] ? '<p class="note">Personnalités modifiées par vous : ' + nomD(0) + ', ' + modifs[0] + ' ; ' + nomD(1) + ', ' + modifs[1] + '. Ces changements font aussi diverger les deux sociétés.</p>' : '') +
+    '<table><thead><tr><th>Bilan</th><th>' + pointD(0) + nomD(0) + '</th><th>' + pointD(1) + nomD(1) + '</th>' + (base ? '<th>Attendu au départ</th>' : '') + '</tr></thead><tbody>' +
+    C.CLES.map((k, i) => { const f = k === 'vie' ? v => v.mort ? 'non' : v.parti ? 'inconnu' : 'oui' : v => D_FMT[k](v.fin[k]); return k === 'vie' && !base ? '' : '<tr><td>' + C.MESURES[k].l + '</td><td>' + f(a) + '</td><td>' + f(b) + '</td>' + (base ? '<td>' + D_FMT[k](C.resume(k, base.map(v => v[i]))) + '</td>' : '') + '</tr>'; }).join('') + '</tbody></table>' +
+    (base ? '<p class="note">« Attendu au départ » : résultat habituel de ' + base.length + ' vies de cette personne rejouées depuis la fondation avec d\'autres hasards. ' + placeTxt(base) + '</p>' : '') +
+    '<h3>Les deux vies dans le temps</h3><div style="max-width:320px"><label for="dK">Courbe</label><select id="dK">' + [['patrimoine', 'Patrimoine'], ['revenu', 'Revenu mensuel'], ['bienetre', 'Bien-être']].map(x => '<option value="' + x[0] + '"' + (x[0] === d.courbe ? ' selected' : '') + '>' + x[1] + '</option>').join('') + '</select></div><p class="note" style="margin:8px 0">' + pointD(0) + nomD(0) + ' &nbsp; ' + pointD(1) + nomD(1) + '. Les numéros renvoient aux événements ci-dessous.</p><svg id="dSvg" height="260" role="img" aria-label="Courbes des deux vies"></svg>' +
+    '<h3>Ce qui a fait diverger ces vies</h3>' + (r ? (r.tours >= C.MINI ? conclusion() : '<p class="note">Les premiers résultats arrivent après ' + C.MINI + ' tours.</p>') : '<p style="max-width:75ch">Voici les événements qui comptent d\'habitude le plus. Pour savoir ce que chacun a vraiment changé, la page peut rejouer la suite de sa vie avec et sans lui, des dizaines de fois. Cela prend une à quelques minutes.</p>' + (d.moments.length ? '<button class="go" id="dMes">Mesurer les causes</button>' : '')) +
+    (d.moments.length ? '<ol class="d-evts">' + d.moments.map(evtHtml).join('') + '</ol>' : '<p>Aucun événement marquant ne distingue ces deux vies.</p>') +
+    '<h3>Les deux villes pendant ce temps</h3><table><thead><tr><th>Jusqu\'à l\'an ' + (Math.floor(d.fin / 365) + 1) + '</th><th>' + pointD(0) + nomD(0) + '</th><th>' + pointD(1) + nomD(1) + '</th></tr></thead><tbody>' + villes.map(x => '<tr><td>' + x[0] + '</td><td>' + compte(noms[0], x[1]) + '</td><td>' + compte(noms[1], x[1]) + '</td></tr>').join('') + '</tbody></table>' +
+    '<details><summary>Toute la chronologie des deux vies (' + fil.length + ' événements)</summary><ul class="log">' + fil.map(x => '<li><time>' + esc(gameDate(x.e.d)) + ', ' + ageA(a, x.e.d) + '</time>' + pointD(x.s) + '<b>' + nomD(x.s) + '</b> : ' + esc(phrase(x.e.t)) + '</li>').join('') + '</ul></details>';
+  $('dRes').querySelectorAll('details').forEach((x, i) => { x.open = !!ouverts[i]; });
+  courbeDeux();
+}
+function placeTxt(base) {
+  const i = C.CLES.indexOf('patrimoine'), vals = base.map(v => v[i]), q = s => { const p = C.place(vals, duo.v[s].fin.patrimoine); return p >= 0.5 ? 'dépasse ' + nf(p * 100) + ' % d\'entre elles' : 'reste sous ' + nf(100 - p * 100) + ' % d\'entre elles'; };
+  return 'Pour le patrimoine, la vie dans ' + nomD(0) + ' ' + q(0) + ', celle dans ' + nomD(1) + ' ' + q(1) + '.';
+}
+function courbeDeux() {
+  const svg = $('dSvg'); if (!svg || !duo?.v) return;
+  const n = C.COURBES.length, c = C.COURBES.indexOf(duo.courbe), pas = C.PAS * 30;
+  lineChart(svg, duo.v.map((v, s) => {
+    const pts = []; for (let i = 0; i * n < v.suivi.length && i * pas <= v.jour; i++) pts.push([i * pas / 365, v.suivi[i * n + c]]);
+    return { c: DEUX[s], pts, marques: duo.moments.filter(m => m.s === s).map(m => { const p = pts[Math.min(pts.length - 1, Math.round(m.m / C.PAS))]; return { x: p[0], y: p[1], n: m.i + 1 }; }) };
+  }), duo.courbe === 'bienetre' ? v => nf(v) : v => nf(v) + ' €');
+}
+async function mesurerDeux() {
+  const d = duo, tours = 40, nb = Math.max(1, Math.min(3, (navigator.hardwareConcurrency || 2) - 1)), total = tours * (1 + 2 * d.moments.length), t0 = Date.now(), r = d.mesure = { series: {}, tours: 0 }; let fait = 0, vu = 0;
+  const o = { quoi: 'mesurer', defs: d.defs, id: d.id, jour: d.fin, moments: d.moments.map(m => ({ s: m.s, m: m.m, i: m.i })), tours, parts: nb, graine: d.defs[0].fate ^ d.defs[1].fate ^ d.id };
+  const arret = '<button id="dStop" type="button">Arrêter</button>', reste = () => { const s = (Date.now() - t0) / fait * (total - fait) / 1000; return s > 90 ? 'environ ' + Math.round(s / 60) + ' minutes' : s > 20 ? 'environ ' + Math.ceil(s / 10) * 10 + ' secondes' : 'encore quelques secondes'; };
+  etatDeux('Des vies sont rejouées…', 0, arret); dessinerDeux(); let stop = false;
+  $('dStop').onclick = () => { stop = true; arreterDeux(); };
+  const recu = m => {
+    if (duo !== d || d.mesure !== r) return;
+    (r.series[m.serie] || (r.series[m.serie] = [])).push(m.v); fait++;
+    const e = $('dEtat').querySelector('span'); if (e) e.textContent = fait + ' vies rejouées sur ' + total + (fait > nb * 4 ? ', ' + reste() : '…'); const b = $('dBar'); if (b) b.style.width = Math.round(100 * fait / total) + '%';
+    const clef = d.moments.flatMap(x => [x.i + 'avant', x.i + 'apres']).concat('base'); r.tours = Math.min(...clef.map(k => (r.series[k] || []).length));
+    if (r.tours >= C.MINI && r.tours >= vu + 6) { vu = r.tours; if (document.activeElement?.id !== 'dK') dessinerDeux(); }
+  };
+  try { await Promise.all(Array.from({ length: nb }, (_, part) => calculer({ ...o, part }, recu).fin)); }
+  catch (e) { console.error(e); if (duo === d && d.mesure === r) etatDeux('Le calcul s\'est interrompu. Les résultats affichés portent sur les vies déjà rejouées.'); return; }
+  if (duo !== d || d.mesure !== r) return;
+  if (r.tours < C.MINI) { d.mesure = null; etatDeux('Mesure arrêtée trop tôt pour donner un résultat fiable.'); }
+  else etatDeux(stop ? 'Mesure arrêtée : résultats sur ' + r.tours + ' vies rejouées de chaque côté.' : 'Mesure terminée : ' + r.tours + ' vies rejouées avant et après chaque événement.');
+  dessinerDeux();
+}
+function ouvrirDeux(id) {
+  if (ouvert3) { location.hash = 'plan'; fermer3(); }
+  choixDeux({ a: cur, b: '', p: id });
+  $('deux').scrollIntoView({ block: 'start' }); comparerDeux();
+}
+for (const c of [$('side'), $('v3corps')]) c.addEventListener('click', e => { const b = e.target.closest('[data-deux]'); if (b) ouvrirDeux(+b.dataset.deux); });
+$('dForm').addEventListener('submit', e => { e.preventDefault(); comparerDeux(); });
+$('dForm').addEventListener('change', e => {
+  if (e.target.id === 'dP') { if (duo) montrerDeux(+$('dP').value || duo.top[0]); return; }
+  arreterDeux(); duo = null; $('dRes').innerHTML = ''; etatDeux(''); choixDeux();
+});
+$('dRes').addEventListener('click', e => { if (e.target.id === 'dMes') { mesurerDeux(); $('dEtat').scrollIntoView({ block: 'center' }); } });
+$('dRes').addEventListener('change', e => { if (e.target.id === 'dK') { duo.courbe = e.target.value; courbeDeux(); } });
 
 // ---------- Onglets et liste ----------
 function renderTabs() {
+  choixDeux();
   $('tabs').innerHTML = [...sims.values()].map(s => '<button role="tab" data-t="' + esc(s.def.id) + '" aria-selected="' + (s.def.id === cur) + '"><span class="dot" style="background:' + (s.def.demo ? '#888' : s.color) + '"></span>' + esc(s.def.name) + '</button>').join('');
 }
 $('tabs').addEventListener('click', e => { const b = e.target.closest('[data-t]'); if (b) { cur = b.dataset.t; sel = null; edition = null; lastStats = -1; renderTabs(); renderSide(); save(); } });
@@ -863,7 +1076,7 @@ function storeNote() {
 
 // ---------- État de la vue (préservé lors d'une mise à jour de la page) ----------
 function save() {}
-function snap() { return { cur, sel, view, metric: $('metric').value }; }
+function snap() { return { cur, sel, view, metric: $('metric').value, deux: { a: $('dA').value, b: $('dB').value, p: $('dP').value } }; }
 function start(d) {
   for (const x of lsLoad()) addSim(x);
   ensureDemo();
@@ -871,7 +1084,7 @@ function start(d) {
   if (d && Number.isFinite(d.sel)) sel = d.sel;
   if (d && ['chron', 'fiche', 'hist'].includes(d.view)) view = d.view;
   if (d && METRICS[d.metric]) $('metric').value = d.metric;
-  renderTabs(); renderSide(); storeNote();
+  renderTabs(); if (d && d.deux) choixDeux(d.deux); renderSide(); storeNote();
   requestAnimationFrame(tick);
   route3();
   connectDb();
